@@ -396,6 +396,15 @@ function updateHistoryList() {
             document.getElementById("from_onsubmit").onsubmit();
         });
     });
+    document.querySelectorAll('#historyList li').forEach((item, index) => {
+        item.addEventListener('contextmenu', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            ipcRenderer.send('show-context-menu', {
+                selectedText: historyList[index].text
+            });
+        });
+    });
     document.querySelectorAll('.pinButton').forEach((button, index) => {
         button.addEventListener('click', () => {
             historyList[index].pinned = !historyList[index].pinned;
