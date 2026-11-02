@@ -747,6 +747,16 @@ ipcMain.on('show-context-menu', (event, arg) => {
         });
     }
 
+    if (arg.allowSearch && arg.selectedText && arg.selectedText.trim()) {
+        template.push({
+            label: getTranslation('Search Locally'),
+            click: () => { event.sender.send('context-menu-command', 'searchLocal', arg.selectedText); }
+        }, {
+            label: getTranslation('Search Web'),
+            click: () => { event.sender.send('context-menu-command', 'searchWeb', arg.selectedText); }
+        });
+    }
+
     if (arg.fileName) {
         template.push({
             label: getTranslation('Copy Name'),

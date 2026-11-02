@@ -27,10 +27,46 @@ function enableContextMenu() {
         const selectedText = window.getSelection().toString();
         ipcRenderer.send('show-context-menu', {
             selectedText: selectedText,
+            allowSearch: true,
             previousPage: !!!selectedText,
             filePath: group[book_id].local_path,
         });
     });
+}
+
+function getTranslation(name) {
+    return uiLanguage[name] ? uiLanguage[name] : name;
+}
+
+function searchLocally(query) {
+    ipcRenderer.once("put-search-reply", () => {
+        window.location.href = "home.html";
+    });
+    ipcRenderer.send("put-search", { str: query, category: null, recordHistory: true });
+}
+
+async function searchWeb(query, tagCount = 0) {
+    if (!query) return;
+
+    let error;
+    if (tagCount > 5 || query.length > 200) {
+        error = 'Web searches support up to 5 tags and 200 characters.';
+    } else {
+        try {
+            const result = await ipcRenderer.invoke('search:openWeb', query);
+            error = result.error;
+        } catch (err) {
+            error = 'Could not open the system browser. Please try again.';
+        }
+    }
+    if (error) {
+        document.removeEventListener('keydown', hotkeyHandle);
+        try {
+            await dialogs.alert(getTranslation(error));
+        } finally {
+            document.addEventListener('keydown', hotkeyHandle);
+        }
+    }
 }
 
 function goto_page(str) {
@@ -169,9 +205,6 @@ function createFrom() {
 }
 
 function createInformation() {
-    function getTranslation(name) {
-        return uiLanguage[name] ? uiLanguage[name] : name;
-    }
     let cat = {
         Doujinshi: ["cs ct2", getTranslation("Doujinshi")],
         Manga: ["cs ct3", getTranslation("Manga")],
@@ -287,35 +320,11 @@ function createInformation() {
         //console.log(gmid.getElementsByClassName("gt"));
         //console.log(gmid.getElementById("tagmenu_act-a"));
         gmid.querySelector("#tagmenu_act_a").onclick = () => {
-            ipcRenderer.once("put-search-reply", () => {
-                window.location.href = "home.html";
-            });
-            ipcRenderer.send("put-search", { str: search_str.join(" "), category: null, recordHistory: true });
+            searchLocally(search_str.join(" "));
         };
         gmid.querySelector("#tagmenu_web_a").onclick = async (event) => {
             event.preventDefault();
-            const query = search_str.join(" ");
-            if (!query) return;
-
-            let error;
-            if (search_str.length > 5 || query.length > 200) {
-                error = 'Web searches support up to 5 tags and 200 characters.';
-            } else {
-                try {
-                    const result = await ipcRenderer.invoke('search:openWeb', query);
-                    error = result.error;
-                } catch (err) {
-                    error = 'Could not open the system browser. Please try again.';
-                }
-            }
-            if (error) {
-                document.removeEventListener('keydown', hotkeyHandle);
-                try {
-                    await dialogs.alert(getTranslation(error));
-                } finally {
-                    document.addEventListener('keydown', hotkeyHandle);
-                }
-            }
+            await searchWeb(search_str.join(" "), search_str.length);
         };
         gmid.querySelector("#tagmenu_copy_a").onclick = (event) => {
             event.preventDefault();
@@ -540,6 +549,12 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
         } catch (err) {
             console.error('Failed to copy text: ', err);
         }
+    } else if (command === 'searchLocal') {
+        const query = text.trim();
+        if (query) searchLocally(query);
+    } else if (command === 'searchWeb') {
+        const query = text.trim();
+        if (query) searchWeb(query);
     } else if (command === 'previousPage') {
         ipcRenderer.send('put-bookStatus', { img_id: 0, book_id: book_id });
         ipcRenderer.once('put-bookStatus-reply', (e) => {
