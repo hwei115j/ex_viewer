@@ -25,7 +25,7 @@ function enableContextMenu() {
     window.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         const selectedText = window.getSelection().toString();
-        const isImage = !!e.target.closest('#gdt img');
+        const isImage = !!e.target.closest('#gdt img, #gd1 img');
         const zoom = webFrame.getZoomFactor();
         ipcRenderer.send('show-context-menu', {
             selectedText: selectedText,
@@ -225,7 +225,8 @@ function createInformation() {
     (() => {
         let gleft = document.getElementById("gleft");
         gleft.innerHTML =
-            `<div id="gd1"><div style="width: 250px; height: 351px; background: url(&quot;${bookInfo.filePaths[0]}&quot;) 0px 0px / contain no-repeat transparent;"></div></div>`;
+            `<div id="gd1"><div style="width: 250px; height: 351px;"><img style="width: 100%; height: 100%; object-fit: contain; object-position: 0 0; display: block;"></div></div>`;
+        gleft.querySelector("img").src = bookInfo.filePaths[0];
     })();
 
     (() => {
