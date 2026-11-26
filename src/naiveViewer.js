@@ -1,5 +1,5 @@
 /*jshint esversion: 8 */
-const { ipcRenderer } = require("electron");
+const { ipcRenderer, webFrame } = require("electron");
 const Viewer = require("viewerjs");
 const ImageCache = require("../cache.js"); // 修正快取模組路徑
 
@@ -42,9 +42,13 @@ function eventEnable() {
     window.addEventListener('contextmenu', (e) => {
         e.preventDefault()
         const selectedText = window.getSelection().toString();
+        const zoom = webFrame.getZoomFactor();
         ipcRenderer.send('show-context-menu', {
             selectedText: selectedText,
-            previousPage: true
+            previousPage: true,
+            imagePos: e.target.tagName === 'IMG'
+                ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) }
+                : null
         });
     })
 }

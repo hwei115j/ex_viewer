@@ -1,5 +1,5 @@
 /*jshint esversion: 8 */
-const { ipcRenderer, clipboard } = require("electron");
+const { ipcRenderer, clipboard, webFrame } = require("electron");
 
 // 狀態變數
 let book_id;
@@ -50,9 +50,13 @@ function eventEnable() {
     window.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         const selectedText = window.getSelection().toString();
+        const zoom = webFrame.getZoomFactor();
         ipcRenderer.send('show-context-menu', {
             selectedText: selectedText,
-            previousPage: true
+            previousPage: true,
+            imagePos: e.target.tagName === 'IMG'
+                ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) }
+                : null
         });
     });
 }
