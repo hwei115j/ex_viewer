@@ -185,10 +185,14 @@ function createPage() {
         card.addEventListener("contextmenu", event => {
             event.preventDefault();
             event.stopPropagation();
+            const zoom = webFrame.getZoomFactor();
             ipcRenderer.send("show-context-menu", {
                 filePath: group[i].local_path,
                 fileName: group[i].local_name,
-                selectedText: window.getSelection().toString()
+                selectedText: window.getSelection().toString(),
+                imagePos: event.target === image && image.src
+                    ? { x: Math.round(event.clientX * zoom), y: Math.round(event.clientY * zoom) }
+                    : null
             });
         });
         ipcRenderer.invoke("image:getFirstImagePath", { index: i }).then(imageData => {
