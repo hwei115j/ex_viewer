@@ -740,6 +740,13 @@ ipcMain.on("sort", (event, arg) => {
 ipcMain.on('show-context-menu', (event, arg) => {
     const template = [];
 
+    if (arg.imagePos) {
+        template.push({
+            label: getTranslation('Copy Image'),
+            click: () => { event.sender.copyImageAt(arg.imagePos.x, arg.imagePos.y); }
+        });
+    }
+
     if (arg.selectedText) {
         template.push({
             label: getTranslation('Copy'),

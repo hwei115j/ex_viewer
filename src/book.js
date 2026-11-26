@@ -1,6 +1,6 @@
 /*jshint esversion: 8 */
 
-const { remote, ipcRenderer, clipboard } = require("electron");
+const { remote, ipcRenderer, clipboard, webFrame } = require("electron");
 //const global = remote.getGlobal("sharedObject");
 const dialogs = require("dialogs")();
 
@@ -25,11 +25,14 @@ function enableContextMenu() {
     window.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         const selectedText = window.getSelection().toString();
+        const isImage = !!e.target.closest('#gdt img');
+        const zoom = webFrame.getZoomFactor();
         ipcRenderer.send('show-context-menu', {
             selectedText: selectedText,
             allowSearch: true,
             previousPage: !!!selectedText,
             filePath: group[book_id].local_path,
+            imagePos: isImage ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) } : null,
         });
     });
 }
