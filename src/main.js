@@ -797,6 +797,16 @@ ipcMain.on('show-context-menu', (event, arg) => {
         });
     }
 
+    if (arg.bookNav) {
+        template.push({
+            label: getTranslation('Previous Book'),
+            click: () => { event.sender.send('context-menu-command', 'prevBook'); }
+        }, {
+            label: getTranslation('Next Book'),
+            click: () => { event.sender.send('context-menu-command', 'nextBook'); }
+        });
+    }
+
     if (arg.filePath && !arg.selectedText) {
         template.push({
             label: getTranslation('open'),
@@ -806,6 +816,13 @@ ipcMain.on('show-context-menu', (event, arg) => {
 
     separator();
     if (!arg.isInput && !arg.selectedText) {
+        template.push({
+            label: getTranslation('Full Screen'),
+            click: () => {
+                mainWindow.setFullScreen(!mainWindow.isFullScreen());
+                event.sender.send('context-menu-command', 'fullScreen');
+            }
+        });
         // 添加排序子菜單
         template.push({
             label: getTranslation('Sort'),

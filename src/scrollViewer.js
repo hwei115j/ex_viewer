@@ -54,6 +54,7 @@ function eventEnable() {
         ipcRenderer.send('show-context-menu', {
             selectedText: selectedText,
             previousPage: true,
+            bookNav: true,
             imagePos: e.target.tagName === 'IMG'
                 ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) }
                 : null,
@@ -490,6 +491,10 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
         } catch (err) {
             console.error('Failed to copy text: ', err);
         }
+    } else if (command === 'prevBook') {
+        gotoPrevBook();
+    } else if (command === 'nextBook') {
+        gotoNextBook();
     } else if (command === 'previousPage') {
         ipcRenderer.send('put-bookStatus', { img_id: img_id, book_id: book_id });
         ipcRenderer.once('put-bookStatus-reply', (e) => {

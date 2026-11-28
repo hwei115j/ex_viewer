@@ -46,6 +46,7 @@ function eventEnable() {
         ipcRenderer.send('show-context-menu', {
             selectedText: selectedText,
             previousPage: true,
+            bookNav: true,
             imagePos: e.target.tagName === 'IMG'
                 ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) }
                 : null,
@@ -566,6 +567,12 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
         } catch (err) {
             console.error('Failed to copy text: ', err);
         }
+    } else if (command === 'prevBook') {
+        navigateBook(-1);
+    } else if (command === 'nextBook') {
+        navigateBook(1);
+    } else if (command === 'fullScreen') {
+        sizeWidth = 0; // 與全螢幕快捷鍵相同：切換後圖片重新貼齊視窗
     } else if (command === 'previousPage') {
         ipcRenderer.send('put-bookStatus', { img_id: img_id, book_id: book_id });
         ipcRenderer.once('put-bookStatus-reply', (e) => {
