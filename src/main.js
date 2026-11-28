@@ -811,13 +811,19 @@ ipcMain.on('show-context-menu', (event, arg) => {
         template.push({
             label: getTranslation('open'),
             click: () => {
-                // 資料夾裡的圖片：進到書的資料夾並選取該圖
-                if (arg.imageUrl && arg.imageUrl.startsWith('file:')) {
-                    shell.showItemInFolder(require('url').fileURLToPath(arg.imageUrl));
-                } else if (fs.statSync(arg.filePath, { throwIfNoEntry: false })?.isDirectory()) {
-                    shell.openPath(arg.filePath); // 資料夾型的書：直接進到資料夾內
-                } else {
-                    shell.showItemInFolder(arg.filePath); // zip/cbz：在外層選取壓縮檔
+                try {
+                    // 資料夾裡的圖片：進到書的資料夾並選取該圖
+                    if (arg.imageUrl && arg.imageUrl.startsWith('file:')) {
+                        shell.showItemInFolder(require('url').fileURLToPath(arg.imageUrl));
+                    } else if (fs.statSync(arg.filePath, { throwIfNoEntry: false })?.isDirectory()) {
+                        shell.openPath(arg.filePath); // 資料夾型的書：直接進到資料夾內
+                    } else {
+                        shell.showItemInFolder(arg.filePath); // zip/cbz：在外層選取壓縮檔
+                    }
+                } catch (err) {
+                    // 路徑無權限、過長等狀況：退回原本開外層的方式，避免主程式跳錯誤視窗
+                    console.error('Failed to open folder:', err);
+                    shell.showItemInFolder(arg.filePath);
                 }
             }
         });
@@ -859,7 +865,7 @@ ipcMain.on('show-context-menu', (event, arg) => {
     }
     
     if (template.length && template[template.length - 1].type === 'separator') template.pop();
-    // 輸入框選單項目都很短，補全形空白讓選單寬一點
+    // 輸入框選單項目都很短，補空白讓選單寬一點
     if (arg.isInput) template.forEach(item => { if (item.label) item.label += ' '.repeat(4); });
     const menu = Menu.buildFromTemplate(template)
     menu.popup({ window: BrowserWindow.fromWebContents(event.sender) })

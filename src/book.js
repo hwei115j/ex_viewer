@@ -33,8 +33,8 @@ function enableContextMenu() {
             previousPage: !!!selectedText,
             filePath: group[book_id].local_path,
             imagePos: image ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) } : null,
-            fileName: image ? bookInfo.names[image.dataset.index] : null,
-            imageUrl: image ? bookInfo.filePaths[image.dataset.index] : null,
+            fileName: image ? bookInfo?.names?.[image.dataset.index] : null,
+            imageUrl: image ? bookInfo?.filePaths?.[image.dataset.index] : null,
         });
     });
 }

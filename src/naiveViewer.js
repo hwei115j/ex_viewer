@@ -50,8 +50,8 @@ function eventEnable() {
             imagePos: e.target.tagName === 'IMG'
                 ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) }
                 : null,
-            fileName: e.target.tagName === 'IMG' ? bookInfo.names[img_id] : null,
-            imageUrl: e.target.tagName === 'IMG' ? bookInfo.filePaths[img_id] : null,
+            fileName: e.target.tagName === 'IMG' ? bookInfo?.names?.[img_id] : null,
+            imageUrl: e.target.tagName === 'IMG' ? bookInfo?.filePaths?.[img_id] : null,
             filePath: group[book_id].local_path
         });
     })
@@ -574,7 +574,9 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
     } else if (command === 'nextBook') {
         navigateBook(1);
     } else if (command === 'fullScreen') {
-        sizeWidth = 0; // 與全螢幕快捷鍵相同：切換後圖片重新貼齊視窗
+        // 與全螢幕快捷鍵相同：切換後圖片重新貼齊視窗
+        window.onresize = image_view;
+        sizeWidth = 0;
     } else if (command === 'previousPage') {
         ipcRenderer.send('put-bookStatus', { img_id: img_id, book_id: book_id });
         ipcRenderer.once('put-bookStatus-reply', (e) => {
