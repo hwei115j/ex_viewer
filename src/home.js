@@ -185,10 +185,14 @@ function createPage() {
         card.addEventListener("contextmenu", event => {
             event.preventDefault();
             event.stopPropagation();
+            const zoom = webFrame.getZoomFactor();
             ipcRenderer.send("show-context-menu", {
                 filePath: group[i].local_path,
                 fileName: group[i].local_name,
-                selectedText: window.getSelection().toString()
+                selectedText: window.getSelection().toString(),
+                imagePos: event.target === image && image.src
+                    ? { x: Math.round(event.clientX * zoom), y: Math.round(event.clientY * zoom) }
+                    : null
             });
         });
         ipcRenderer.invoke("image:getFirstImagePath", { index: i }).then(imageData => {
@@ -394,6 +398,15 @@ function updateHistoryList() {
             event.preventDefault();
             document.getElementById("f_search").value = historyList[index].text;
             document.getElementById("from_onsubmit").onsubmit();
+        });
+    });
+    document.querySelectorAll('#historyList li').forEach((item, index) => {
+        item.addEventListener('contextmenu', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            ipcRenderer.send('show-context-menu', {
+                selectedText: historyList[index].text
+            });
         });
     });
     document.querySelectorAll('.pinButton').forEach((button, index) => {

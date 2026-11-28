@@ -1,6 +1,6 @@
 /*jshint esversion: 8 */
 
-const { remote, ipcRenderer, clipboard } = require("electron");
+const { remote, ipcRenderer, clipboard, webFrame } = require("electron");
 //const global = remote.getGlobal("sharedObject");
 const dialogs = require("dialogs")();
 
@@ -25,12 +25,53 @@ function enableContextMenu() {
     window.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         const selectedText = window.getSelection().toString();
+        const image = e.target.closest('#gdt img, #gd1 img');
+        const zoom = webFrame.getZoomFactor();
         ipcRenderer.send('show-context-menu', {
             selectedText: selectedText,
+            allowSearch: true,
             previousPage: !!!selectedText,
             filePath: group[book_id].local_path,
+            imagePos: image ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) } : null,
+            fileName: image ? bookInfo?.names?.[image.dataset.index] : null,
+            imageUrl: image ? bookInfo?.filePaths?.[image.dataset.index] : null,
         });
     });
+}
+
+function getTranslation(name) {
+    return uiLanguage[name] ? uiLanguage[name] : name;
+}
+
+function searchLocally(query) {
+    ipcRenderer.once("put-search-reply", () => {
+        window.location.href = "home.html";
+    });
+    ipcRenderer.send("put-search", { str: query, category: null, recordHistory: true });
+}
+
+async function searchWeb(query, tagCount = 0) {
+    if (!query) return;
+
+    let error;
+    if (tagCount > 5 || query.length > 200) {
+        error = 'Web searches support up to 5 tags and 200 characters.';
+    } else {
+        try {
+            const result = await ipcRenderer.invoke('search:openWeb', query);
+            error = result.error;
+        } catch (err) {
+            error = 'Could not open the system browser. Please try again.';
+        }
+    }
+    if (error) {
+        document.removeEventListener('keydown', hotkeyHandle);
+        try {
+            await dialogs.alert(getTranslation(error));
+        } finally {
+            document.addEventListener('keydown', hotkeyHandle);
+        }
+    }
 }
 
 function goto_page(str) {
@@ -143,7 +184,7 @@ function createFrom() {
     for (let i = 0; i < thisPageMax; i++) {
         let gCount = page * page_max + i;
         strHtml += `<div class="gdtl" style="height: 306px;"><a>` +
-            `<img loading="lazy" title="Page ${gCount}: ${bookInfo.names[gCount]}" src="" style="height: auto; width: auto; max-width: 100%; max-height: 100%;">` +
+            `<img loading="lazy" data-index="${gCount}" title="Page ${gCount}: ${bookInfo.names[gCount]}" src="" style="height: auto; width: auto; max-width: 100%; max-height: 100%;">` +
             `</a></div>`;
     }
     strHtml += `<div class="c"></div>`;
@@ -169,9 +210,6 @@ function createFrom() {
 }
 
 function createInformation() {
-    function getTranslation(name) {
-        return uiLanguage[name] ? uiLanguage[name] : name;
-    }
     let cat = {
         Doujinshi: ["cs ct2", getTranslation("Doujinshi")],
         Manga: ["cs ct3", getTranslation("Manga")],
@@ -189,7 +227,8 @@ function createInformation() {
     (() => {
         let gleft = document.getElementById("gleft");
         gleft.innerHTML =
-            `<div id="gd1"><div style="width: 250px; height: 351px; background: url(&quot;${bookInfo.filePaths[0]}&quot;) 0px 0px / contain no-repeat transparent;"></div></div>`;
+            `<div id="gd1"><div style="width: 250px; height: 351px;"><img data-index="0" style="width: 100%; height: 100%; object-fit: contain; object-position: 0 0; display: block;"></div></div>`;
+        gleft.querySelector("img").src = bookInfo.filePaths[0];
     })();
 
     (() => {
@@ -278,8 +317,8 @@ function createInformation() {
         strHtml += `</tbody></table></div><div id="tagmenu_act" style="display:none"><a id="tagmenu_act_a" href="#" style="font-size:medium">
         ${getTranslation(
             "Search Locally"
-        )}</a> <a id="tagmenu_web_a" href="#" style="font-size:medium; margin-left:12px">${getTranslation("Search Web")}</a>
-        <a id="tagmenu_copy_a" href="#" style="font-size:medium; margin-left:12px">${getTranslation("Copy Tags")}</a></div></div>`
+        )}</a> <a id="tagmenu_web_a" href="#" style="font-size:medium; margin-left:25px">${getTranslation("Search Web")}</a>
+        <a id="tagmenu_copy_a" href="#" style="font-size:medium; margin-left:25px">${getTranslation("Copy Tags")}</a></div></div>`
 
         gmid.innerHTML = strHtml;
 
@@ -287,35 +326,11 @@ function createInformation() {
         //console.log(gmid.getElementsByClassName("gt"));
         //console.log(gmid.getElementById("tagmenu_act-a"));
         gmid.querySelector("#tagmenu_act_a").onclick = () => {
-            ipcRenderer.once("put-search-reply", () => {
-                window.location.href = "home.html";
-            });
-            ipcRenderer.send("put-search", { str: search_str.join(" "), category: null, recordHistory: true });
+            searchLocally(search_str.join(" "));
         };
         gmid.querySelector("#tagmenu_web_a").onclick = async (event) => {
             event.preventDefault();
-            const query = search_str.join(" ");
-            if (!query) return;
-
-            let error;
-            if (search_str.length > 5 || query.length > 200) {
-                error = 'Web searches support up to 5 tags and 200 characters.';
-            } else {
-                try {
-                    const result = await ipcRenderer.invoke('search:openWeb', query);
-                    error = result.error;
-                } catch (err) {
-                    error = 'Could not open the system browser. Please try again.';
-                }
-            }
-            if (error) {
-                document.removeEventListener('keydown', hotkeyHandle);
-                try {
-                    await dialogs.alert(getTranslation(error));
-                } finally {
-                    document.addEventListener('keydown', hotkeyHandle);
-                }
-            }
+            await searchWeb(search_str.join(" "), search_str.length);
         };
         gmid.querySelector("#tagmenu_copy_a").onclick = (event) => {
             event.preventDefault();
@@ -540,6 +555,12 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
         } catch (err) {
             console.error('Failed to copy text: ', err);
         }
+    } else if (command === 'searchLocal') {
+        const query = text.trim();
+        if (query) searchLocally(query);
+    } else if (command === 'searchWeb') {
+        const query = text.trim();
+        if (query) searchWeb(query);
     } else if (command === 'previousPage') {
         ipcRenderer.send('put-bookStatus', { img_id: 0, book_id: book_id });
         ipcRenderer.once('put-bookStatus-reply', (e) => {

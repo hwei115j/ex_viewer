@@ -1,5 +1,5 @@
 /*jshint esversion: 8 */
-const { ipcRenderer } = require("electron");
+const { ipcRenderer, clipboard, webFrame } = require("electron");
 const Viewer = require("viewerjs");
 const ImageCache = require("../cache.js"); // 修正快取模組路徑
 
@@ -42,9 +42,17 @@ function eventEnable() {
     window.addEventListener('contextmenu', (e) => {
         e.preventDefault()
         const selectedText = window.getSelection().toString();
+        const zoom = webFrame.getZoomFactor();
         ipcRenderer.send('show-context-menu', {
             selectedText: selectedText,
-            previousPage: true
+            previousPage: true,
+            bookNav: true,
+            imagePos: e.target.tagName === 'IMG'
+                ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) }
+                : null,
+            fileName: e.target.tagName === 'IMG' ? bookInfo?.names?.[img_id] : null,
+            imageUrl: e.target.tagName === 'IMG' ? bookInfo?.filePaths?.[img_id] : null,
+            filePath: group[book_id].local_path
         });
     })
 }
@@ -561,6 +569,14 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
         } catch (err) {
             console.error('Failed to copy text: ', err);
         }
+    } else if (command === 'prevBook') {
+        navigateBook(-1);
+    } else if (command === 'nextBook') {
+        navigateBook(1);
+    } else if (command === 'fullScreen') {
+        // 與全螢幕快捷鍵相同：切換後圖片重新貼齊視窗
+        window.onresize = image_view;
+        sizeWidth = 0;
     } else if (command === 'previousPage') {
         ipcRenderer.send('put-bookStatus', { img_id: img_id, book_id: book_id });
         ipcRenderer.once('put-bookStatus-reply', (e) => {

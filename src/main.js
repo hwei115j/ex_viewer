@@ -739,12 +739,36 @@ ipcMain.on("sort", (event, arg) => {
 // main
 ipcMain.on('show-context-menu', (event, arg) => {
     const template = [];
+    // 在群組之間插入分隔線（避免開頭或連續的分隔線）
+    const separator = () => {
+        if (template.length && template[template.length - 1].type !== 'separator') {
+            template.push({ type: 'separator' });
+        }
+    };
+
+    if (arg.imagePos) {
+        template.push({
+            label: getTranslation('Copy Image'),
+            click: () => { event.sender.copyImageAt(arg.imagePos.x, arg.imagePos.y); }
+        });
+    }
+
+    if (arg.isInput && arg.selectedText) {
+        template.push({ label: getTranslation('Cut'), role: 'cut' });
+    }
 
     if (arg.selectedText) {
         template.push({
             label: getTranslation('Copy'),
             click: () => { event.sender.send('context-menu-command', 'copy', arg.selectedText); }
         });
+    }
+
+    if (arg.isInput) {
+        template.push({
+            label: getTranslation('paste'),
+            click: () => { event.sender.send('context-menu-command', 'Paste'); }
+        }, { label: getTranslation('Select All'), role: 'selectAll' });
     }
 
     if (arg.fileName) {
@@ -754,6 +778,18 @@ ipcMain.on('show-context-menu', (event, arg) => {
         });
     }
 
+    separator();
+    if (arg.allowSearch && arg.selectedText && arg.selectedText.trim()) {
+        template.push({
+            label: getTranslation('Search Locally'),
+            click: () => { event.sender.send('context-menu-command', 'searchLocal', arg.selectedText); }
+        }, {
+            label: getTranslation('Search Web'),
+            click: () => { event.sender.send('context-menu-command', 'searchWeb', arg.selectedText); }
+        });
+    }
+
+    separator();
     if (arg.previousPage) {
         template.push({
             label: getTranslation('Previous page'),
@@ -761,21 +797,47 @@ ipcMain.on('show-context-menu', (event, arg) => {
         });
     }
 
-    if (arg.filePath && !arg.selectedText) {
+    if (arg.bookNav) {
         template.push({
-            label: getTranslation('open'),
-            click: () => { shell.showItemInFolder(arg.filePath); }
+            label: getTranslation('Previous Book'),
+            click: () => { event.sender.send('context-menu-command', 'prevBook'); }
+        }, {
+            label: getTranslation('Next Book'),
+            click: () => { event.sender.send('context-menu-command', 'nextBook'); }
         });
     }
 
-    if (arg.isInput) {
+    if (arg.filePath && !arg.selectedText) {
         template.push({
-            label: getTranslation('paste'),
-            click: () => { event.sender.send('context-menu-command', 'Paste'); }
+            label: getTranslation('open'),
+            click: () => {
+                try {
+                    // 資料夾裡的圖片：進到書的資料夾並選取該圖
+                    if (arg.imageUrl && arg.imageUrl.startsWith('file:')) {
+                        shell.showItemInFolder(require('url').fileURLToPath(arg.imageUrl));
+                    } else if (fs.statSync(arg.filePath, { throwIfNoEntry: false })?.isDirectory()) {
+                        shell.openPath(arg.filePath); // 資料夾型的書：直接進到資料夾內
+                    } else {
+                        shell.showItemInFolder(arg.filePath); // zip/cbz：在外層選取壓縮檔
+                    }
+                } catch (err) {
+                    // 路徑無權限、過長等狀況：退回原本開外層的方式，避免主程式跳錯誤視窗
+                    console.error('Failed to open folder:', err);
+                    shell.showItemInFolder(arg.filePath);
+                }
+            }
         });
     }
-    
+
+    separator();
     if (!arg.isInput && !arg.selectedText) {
+        template.push({
+            label: getTranslation('Full Screen'),
+            click: () => {
+                mainWindow.setFullScreen(!mainWindow.isFullScreen());
+                event.sender.send('context-menu-command', 'fullScreen');
+            }
+        });
         // 添加排序子菜單
         template.push({
             label: getTranslation('Sort'),
@@ -802,6 +864,9 @@ ipcMain.on('show-context-menu', (event, arg) => {
         });
     }
     
+    if (template.length && template[template.length - 1].type === 'separator') template.pop();
+    // 輸入框選單項目都很短，補空白讓選單寬一點
+    if (arg.isInput) template.forEach(item => { if (item.label) item.label += ' '.repeat(4); });
     const menu = Menu.buildFromTemplate(template)
     menu.popup({ window: BrowserWindow.fromWebContents(event.sender) })
 })

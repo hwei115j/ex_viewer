@@ -1,5 +1,5 @@
 /*jshint esversion: 8 */
-const { ipcRenderer, clipboard } = require("electron");
+const { ipcRenderer, clipboard, webFrame } = require("electron");
 
 // 狀態變數
 let book_id;
@@ -50,9 +50,17 @@ function eventEnable() {
     window.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         const selectedText = window.getSelection().toString();
+        const zoom = webFrame.getZoomFactor();
         ipcRenderer.send('show-context-menu', {
             selectedText: selectedText,
-            previousPage: true
+            previousPage: true,
+            bookNav: true,
+            imagePos: e.target.tagName === 'IMG'
+                ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) }
+                : null,
+            fileName: e.target.tagName === 'IMG' ? bookInfo?.names?.[e.target.dataset.index] : null,
+            imageUrl: e.target.tagName === 'IMG' ? bookInfo?.filePaths?.[e.target.dataset.index] : null,
+            filePath: group[book_id].local_path
         });
     });
 }
@@ -485,6 +493,10 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
         } catch (err) {
             console.error('Failed to copy text: ', err);
         }
+    } else if (command === 'prevBook') {
+        gotoPrevBook();
+    } else if (command === 'nextBook') {
+        gotoNextBook();
     } else if (command === 'previousPage') {
         ipcRenderer.send('put-bookStatus', { img_id: img_id, book_id: book_id });
         ipcRenderer.once('put-bookStatus-reply', (e) => {
