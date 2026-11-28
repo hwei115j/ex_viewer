@@ -50,7 +50,9 @@ function eventEnable() {
             imagePos: e.target.tagName === 'IMG'
                 ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) }
                 : null,
-            fileName: e.target.tagName === 'IMG' ? bookInfo.names[img_id] : null
+            fileName: e.target.tagName === 'IMG' ? bookInfo.names[img_id] : null,
+            imageUrl: e.target.tagName === 'IMG' ? bookInfo.filePaths[img_id] : null,
+            filePath: group[book_id].local_path
         });
     })
 }

@@ -810,7 +810,16 @@ ipcMain.on('show-context-menu', (event, arg) => {
     if (arg.filePath && !arg.selectedText) {
         template.push({
             label: getTranslation('open'),
-            click: () => { shell.showItemInFolder(arg.filePath); }
+            click: () => {
+                // 資料夾裡的圖片：進到書的資料夾並選取該圖
+                if (arg.imageUrl && arg.imageUrl.startsWith('file:')) {
+                    shell.showItemInFolder(require('url').fileURLToPath(arg.imageUrl));
+                } else if (fs.statSync(arg.filePath, { throwIfNoEntry: false })?.isDirectory()) {
+                    shell.openPath(arg.filePath); // 資料夾型的書：直接進到資料夾內
+                } else {
+                    shell.showItemInFolder(arg.filePath); // zip/cbz：在外層選取壓縮檔
+                }
+            }
         });
     }
 
