@@ -25,14 +25,15 @@ function enableContextMenu() {
     window.addEventListener('contextmenu', (e) => {
         e.preventDefault();
         const selectedText = window.getSelection().toString();
-        const isImage = !!e.target.closest('#gdt img, #gd1 img');
+        const image = e.target.closest('#gdt img, #gd1 img');
         const zoom = webFrame.getZoomFactor();
         ipcRenderer.send('show-context-menu', {
             selectedText: selectedText,
             allowSearch: true,
             previousPage: !!!selectedText,
             filePath: group[book_id].local_path,
-            imagePos: isImage ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) } : null,
+            imagePos: image ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) } : null,
+            fileName: image ? bookInfo.names[image.dataset.index] : null,
         });
     });
 }
@@ -182,7 +183,7 @@ function createFrom() {
     for (let i = 0; i < thisPageMax; i++) {
         let gCount = page * page_max + i;
         strHtml += `<div class="gdtl" style="height: 306px;"><a>` +
-            `<img loading="lazy" title="Page ${gCount}: ${bookInfo.names[gCount]}" src="" style="height: auto; width: auto; max-width: 100%; max-height: 100%;">` +
+            `<img loading="lazy" data-index="${gCount}" title="Page ${gCount}: ${bookInfo.names[gCount]}" src="" style="height: auto; width: auto; max-width: 100%; max-height: 100%;">` +
             `</a></div>`;
     }
     strHtml += `<div class="c"></div>`;
@@ -225,7 +226,7 @@ function createInformation() {
     (() => {
         let gleft = document.getElementById("gleft");
         gleft.innerHTML =
-            `<div id="gd1"><div style="width: 250px; height: 351px;"><img style="width: 100%; height: 100%; object-fit: contain; object-position: 0 0; display: block;"></div></div>`;
+            `<div id="gd1"><div style="width: 250px; height: 351px;"><img data-index="0" style="width: 100%; height: 100%; object-fit: contain; object-position: 0 0; display: block;"></div></div>`;
         gleft.querySelector("img").src = bookInfo.filePaths[0];
     })();
 

@@ -1,5 +1,5 @@
 /*jshint esversion: 8 */
-const { ipcRenderer, webFrame } = require("electron");
+const { ipcRenderer, clipboard, webFrame } = require("electron");
 const Viewer = require("viewerjs");
 const ImageCache = require("../cache.js"); // 修正快取模組路徑
 
@@ -48,7 +48,8 @@ function eventEnable() {
             previousPage: true,
             imagePos: e.target.tagName === 'IMG'
                 ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) }
-                : null
+                : null,
+            fileName: e.target.tagName === 'IMG' ? bookInfo.names[img_id] : null
         });
     })
 }

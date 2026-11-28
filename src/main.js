@@ -739,12 +739,22 @@ ipcMain.on("sort", (event, arg) => {
 // main
 ipcMain.on('show-context-menu', (event, arg) => {
     const template = [];
+    // 在群組之間插入分隔線（避免開頭或連續的分隔線）
+    const separator = () => {
+        if (template.length && template[template.length - 1].type !== 'separator') {
+            template.push({ type: 'separator' });
+        }
+    };
 
     if (arg.imagePos) {
         template.push({
             label: getTranslation('Copy Image'),
             click: () => { event.sender.copyImageAt(arg.imagePos.x, arg.imagePos.y); }
         });
+    }
+
+    if (arg.isInput && arg.selectedText) {
+        template.push({ label: getTranslation('Cut'), role: 'cut' });
     }
 
     if (arg.selectedText) {
@@ -754,6 +764,21 @@ ipcMain.on('show-context-menu', (event, arg) => {
         });
     }
 
+    if (arg.isInput) {
+        template.push({
+            label: getTranslation('paste'),
+            click: () => { event.sender.send('context-menu-command', 'Paste'); }
+        }, { label: getTranslation('Select All'), role: 'selectAll' });
+    }
+
+    if (arg.fileName) {
+        template.push({
+            label: getTranslation('Copy Name'),
+            click: () => { event.sender.send('context-menu-command', 'copy', arg.fileName); }
+        });
+    }
+
+    separator();
     if (arg.allowSearch && arg.selectedText && arg.selectedText.trim()) {
         template.push({
             label: getTranslation('Search Locally'),
@@ -764,13 +789,7 @@ ipcMain.on('show-context-menu', (event, arg) => {
         });
     }
 
-    if (arg.fileName) {
-        template.push({
-            label: getTranslation('Copy Name'),
-            click: () => { event.sender.send('context-menu-command', 'copy', arg.fileName); }
-        });
-    }
-
+    separator();
     if (arg.previousPage) {
         template.push({
             label: getTranslation('Previous page'),
@@ -785,13 +804,7 @@ ipcMain.on('show-context-menu', (event, arg) => {
         });
     }
 
-    if (arg.isInput) {
-        template.push({
-            label: getTranslation('paste'),
-            click: () => { event.sender.send('context-menu-command', 'Paste'); }
-        });
-    }
-    
+    separator();
     if (!arg.isInput && !arg.selectedText) {
         // 添加排序子菜單
         template.push({
@@ -819,6 +832,9 @@ ipcMain.on('show-context-menu', (event, arg) => {
         });
     }
     
+    if (template.length && template[template.length - 1].type === 'separator') template.pop();
+    // 輸入框選單項目都很短，補全形空白讓選單寬一點
+    if (arg.isInput) template.forEach(item => { if (item.label) item.label += ' '.repeat(4); });
     const menu = Menu.buildFromTemplate(template)
     menu.popup({ window: BrowserWindow.fromWebContents(event.sender) })
 })

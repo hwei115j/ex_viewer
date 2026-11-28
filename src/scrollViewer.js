@@ -56,7 +56,8 @@ function eventEnable() {
             previousPage: true,
             imagePos: e.target.tagName === 'IMG'
                 ? { x: Math.round(e.clientX * zoom), y: Math.round(e.clientY * zoom) }
-                : null
+                : null,
+            fileName: e.target.tagName === 'IMG' ? bookInfo.names[e.target.dataset.index] : null
         });
     });
 }
