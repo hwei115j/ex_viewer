@@ -262,7 +262,6 @@ function sortGroup(mode) {
         });
     }
     pageStatus.currentSort = mode;
-    imageManagerInstance.setGroup(pageStatus.group);
 }
 
 function search(searchStr, category, func_cb, sortMode = pageStatus.setting.value.default_sort.value) {
@@ -880,19 +879,26 @@ ipcMain.on('toggle-fullscreen', () => {
 });
 
 // ========== ImageManager IPC Handlers ==========
+function getBookPathByIndex(group, index) {
+    if (typeof index !== 'number' || index < 0 || index >= group.length) {
+        return null;
+    }
+    return group[index]?.local_path || null;
+}
+
 // 獲取書本資訊 (檔案列表, 路徑列表, 頁數)
 ipcMain.handle('image:getBookInfo', async (event, { index }) => {
-    return await imageManagerInstance.getBookInfo(index);
+    return await imageManagerInstance.getBookInfoByPath(getBookPathByIndex(pageStatus.group, index));
 });
 
 // 獲取單一圖片的路徑
 ipcMain.handle('image:getImagePath', async (event, { index, page }) => {
-    return await imageManagerInstance.getImagePath(index, page);
+    return await imageManagerInstance.getImagePathByPath(getBookPathByIndex(pageStatus.group, index), page);
 });
 
 // 獲取封面圖片路徑
 ipcMain.handle('image:getFirstImagePath', async (event, { index }) => {
-    return await imageManagerInstance.getFirstImagePath(index);
+    return await imageManagerInstance.getFirstImagePathByPath(getBookPathByIndex(pageStatus.group, index));
 });
 
 // 判斷指定路徑是否為有效的書本資料夾 (非同步)
@@ -907,7 +913,13 @@ ipcMain.handle('image:setGroup', async (event, { group }) => {
 
 // 清除快取
 ipcMain.handle('image:clearCache', async (event, { index } = {}) => {
-    return imageManagerInstance.clearCacheByIndex(index);
+    if (typeof index === 'number') {
+        const bookPath = getBookPathByIndex(pageStatus.group, index);
+        if (bookPath) imageManagerInstance.clearCache(bookPath);
+        return true;
+    }
+    imageManagerInstance.clearCache();
+    return true;
 });
 
 app.on("ready", createWindow);
