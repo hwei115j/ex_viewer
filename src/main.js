@@ -109,7 +109,7 @@ function createWindow() {
 
     //appInit();
 
-    if (pageStatus.setting.value.debug.value) {
+    if (appState.setting.value.debug.value) {
         mainWindow.webContents.openDevTools();
     }
 
@@ -133,28 +133,7 @@ if (!fs.existsSync(setting_path)) {
     fs.copyFileSync(default_setting_path, setting_path);
 }
 
-let pageStatus = {
-    book_id: 0,
-    img_id: 0,
-    full: false,
-    sort_flag: false,
-    home_scrollTop: 0,
-    book_scrollTop: 0,
-    search_str: "",
-    currentSort: "name",  // 追蹤當前排序模式: "name", "random", "chronology"
-    category: [
-        "Doujinshi",
-        "Manga",
-        "Artist CG",
-        "Game CG",
-        "Western",
-        "Non-H",
-        "Image Set",
-        "Cosplay",
-        "Asian Porn",
-        "Misc"
-    ],
-    group: [],
+let appState = {
     setting: (() => {
         try {
             const setting = JSON.parse(fs.readFileSync(setting_path).toString());
@@ -218,12 +197,36 @@ let pageStatus = {
     })(),
 };
 
-imageManagerInstance.setHideSameStemImages(pageStatus.setting.value.hide_same_stem_images.value);
+let pageStatus = {
+    book_id: 0,
+    img_id: 0,
+    full: false,
+    sort_flag: false,
+    home_scrollTop: 0,
+    book_scrollTop: 0,
+    search_str: "",
+    currentSort: "name",  // 追蹤當前排序模式: "name", "random", "chronology"
+    category: [
+        "Doujinshi",
+        "Manga",
+        "Artist CG",
+        "Game CG",
+        "Western",
+        "Non-H",
+        "Image Set",
+        "Cosplay",
+        "Asian Porn",
+        "Misc"
+    ],
+    group: [],
+};
+
+imageManagerInstance.setHideSameStemImages(appState.setting.value.hide_same_stem_images.value);
 
 function saveHistoryList() {
     // 同步寫入，避免連續搜尋時較舊的非同步寫入覆蓋新統計。
     try {
-        fs.writeFileSync(historyList_json, JSON.stringify(pageStatus.historyList, null, 4), 'utf8');
+        fs.writeFileSync(historyList_json, JSON.stringify(appState.historyList, null, 4), 'utf8');
     } catch (err) {
         console.error('寫入文件時發生錯誤:', err);
     }
@@ -244,7 +247,7 @@ const defineCategory = [
 
 function appInit() {
     db = new DatabaseSync(local_db_path, { enableDoubleQuotedStringLiterals: true });
-    search(pageStatus.search_str, pageStatus.category, () => { }, pageStatus.setting.value.default_sort.value);
+    search(pageStatus.search_str, pageStatus.category, () => { }, appState.setting.value.default_sort.value);
 }
 
 function sortGroup(mode) {
@@ -264,7 +267,7 @@ function sortGroup(mode) {
     pageStatus.currentSort = mode;
 }
 
-function search(searchStr, category, func_cb, sortMode = pageStatus.setting.value.default_sort.value) {
+function search(searchStr, category, func_cb, sortMode = appState.setting.value.default_sort.value) {
     pageStatus.book_id = 0;
 
     try {
@@ -320,7 +323,7 @@ function search(searchStr, category, func_cb, sortMode = pageStatus.setting.valu
 }
 
 function getTranslation(name) {
-    return pageStatus.uiLanguage[name] ? pageStatus.uiLanguage[name] : name;
+    return appState.uiLanguage[name] ? appState.uiLanguage[name] : name;
 }
 
 
@@ -362,7 +365,7 @@ ipcMain.on("open-file-dialog", event => {
 
 ipcMain.on('put-search', (event, arg) => {
     if (arg.recordHistory && arg.str.trim()) {
-        pageStatus.historyList = recordSearch(pageStatus.historyList, arg.str);
+        appState.historyList = recordSearch(appState.historyList, arg.str);
         saveHistoryList();
     }
     pageStatus.search_str = arg.str;
@@ -377,7 +380,7 @@ ipcMain.on('put-search', (event, arg) => {
             group: pageStatus.group,
             search_str: pageStatus.search_str,
             currentSort: pageStatus.currentSort,
-            historyList: sortHistoryList(pageStatus.historyList),
+            historyList: sortHistoryList(appState.historyList),
         });
     });
 })
@@ -390,7 +393,7 @@ ipcMain.handle('search:openWeb', async (event, query) => {
         return { error: 'Web searches support up to 5 tags and 200 characters.' };
     }
 
-    const site = pageStatus.setting.value.web_search_site.value === 'exhentai.org' ? 'exhentai.org' : 'e-hentai.org';
+    const site = appState.setting.value.web_search_site.value === 'exhentai.org' ? 'exhentai.org' : 'e-hentai.org';
     const url = new URL(`https://${site}/`);
     url.searchParams.set('f_search', query);
     try {
@@ -406,7 +409,7 @@ ipcMain.on('get-pageStatus', (event, arg) => {
         pageStatus.book_id = arg;
     }
     //let r = [];
-    let page_max = pageStatus.setting.value.home_max.value;
+    let page_max = appState.setting.value.home_max.value;
     /*
     for (let i = 0; pageStatus.group[pageStatus.book_id + i] && i < page_max; i++) {
         let n = JSON.parse(JSON.stringify(pageStatus.group[pageStatus.book_id + i]));
@@ -415,22 +418,22 @@ ipcMain.on('get-pageStatus', (event, arg) => {
     }
         */
     event.reply('get-pageStatus-reply', {
-        home_max: pageStatus.setting.value.home_max.value,
-        page_max: pageStatus.setting.value.page_max.value,
+        home_max: appState.setting.value.home_max.value,
+        page_max: appState.setting.value.page_max.value,
         book_id: pageStatus.book_id,
         img_id: pageStatus.img_id,
-        dir: pageStatus.dir,
+        dir: appState.dir,
         search_str: pageStatus.search_str,
         group: pageStatus.group,
         currentSort: pageStatus.currentSort,
-        uiLanguage: pageStatus.uiLanguage,
-        definition: pageStatus.definition_db,
-        globalHotkeys: pageStatus.setting.value.keyboard_setting.value.global.value,
-        homeHotkeys: pageStatus.setting.value.keyboard_setting.value.home.value,
-        bookHotkeys: pageStatus.setting.value.keyboard_setting.value.book.value,
-        viewHotkeys: pageStatus.setting.value.keyboard_setting.value.view.value,
-        historyList: sortHistoryList(pageStatus.historyList),
-        setting: pageStatus.setting,
+        uiLanguage: appState.uiLanguage,
+        definition: appState.definition_db,
+        globalHotkeys: appState.setting.value.keyboard_setting.value.global.value,
+        homeHotkeys: appState.setting.value.keyboard_setting.value.home.value,
+        bookHotkeys: appState.setting.value.keyboard_setting.value.book.value,
+        viewHotkeys: appState.setting.value.keyboard_setting.value.view.value,
+        historyList: sortHistoryList(appState.historyList),
+        setting: appState.setting,
         category: pageStatus.category,
         appVersion: appVersion,
     });
@@ -466,17 +469,17 @@ ipcMain.on('rematch', (event) => {
 });
 
 ipcMain.on('put-settingStatus', (event, arg) => {
-    if (pageStatus.setting.value.hide_same_stem_images.value !== arg.setting.value.hide_same_stem_images.value) {
+    if (appState.setting.value.hide_same_stem_images.value !== arg.setting.value.hide_same_stem_images.value) {
         // 切換後從第一張開始，避免沿用過濾前的頁碼。
         pageStatus.img_id = 0;
     }
-    pageStatus.setting = arg.setting;
-    imageManagerInstance.setHideSameStemImages(pageStatus.setting.value.hide_same_stem_images.value);
+    appState.setting = arg.setting;
+    imageManagerInstance.setHideSameStemImages(appState.setting.value.hide_same_stem_images.value);
     //console.log(arg.setting);
-    fs.writeFileSync(setting_path, JSON.stringify(pageStatus.setting, null, 4));
+    fs.writeFileSync(setting_path, JSON.stringify(appState.setting, null, 4));
     // 即時更新語言設定
-    pageStatus.uiLanguage = loadUiLanguage(pageStatus.setting);
-    pageStatus.definition_db = loadDefinition(pageStatus.setting);
+    appState.uiLanguage = loadUiLanguage(appState.setting);
+    appState.definition_db = loadDefinition(appState.setting);
     event.reply('put-settingStatus-reply');
 });
 
@@ -500,19 +503,19 @@ ipcMain.on('put-img_id', (event, arg) => {
 
 ipcMain.on('put-historyList', (event, arg) => {
     if (arg.clear) {
-        pageStatus.historyList = pageStatus.historyList.filter(item => item.pinned !== false);
+        appState.historyList = appState.historyList.filter(item => item.pinned !== false);
     } else {
-        pageStatus.historyList = pageStatus.historyList.map(item =>
+        appState.historyList = appState.historyList.map(item =>
             item.text === arg.text ? { ...item, pinned: arg.pinned } : item
         );
     }
     saveHistoryList();
-    event.reply('put-historyList-reply', sortHistoryList(pageStatus.historyList));
+    event.reply('put-historyList-reply', sortHistoryList(appState.historyList));
 })
 
 ipcMain.on('get-book', (event, arg) => {
     let r = [];
-    let page_max = pageStatus.setting.value.home_max.value;
+    let page_max = appState.setting.value.home_max.value;
     for (let i = 0; pageStatus.group[arg + i] && i < page_max; i++) {
         r.push(pageStatus.group[arg + i]);
     }
@@ -704,8 +707,8 @@ ipcMain.on('put-match', async (event, arg) => {
         event.reply("put-match-reply", { totalBooks: book_list.length, currentBooks: book_list.length });
     }
 
-    pageStatus.dir.dir = path_list;
-    pageStatus.dir.layers = layers_list;
+    appState.dir.dir = path_list;
+    appState.dir.layers = layers_list;
     db = new DatabaseSync(local_db_path, { enableDoubleQuotedStringLiterals: true });
 
     let j = 0;
@@ -722,7 +725,7 @@ ipcMain.on('put-match', async (event, arg) => {
 
     console.log(path_list);
     console.log(layers_list);
-    fs.writeFileSync(dir_path, JSON.stringify(pageStatus.dir, null, 4));
+    fs.writeFileSync(dir_path, JSON.stringify(appState.dir, null, 4));
 });
 
 ipcMain.on("sort", (event, arg) => {
