@@ -197,41 +197,6 @@ let appState = {
     })(),
 };
 
-let pageStatus = {
-    book_id: 0,
-    img_id: 0,
-    full: false,
-    sort_flag: false,
-    home_scrollTop: 0,
-    book_scrollTop: 0,
-    search_str: "",
-    currentSort: "name",  // 追蹤當前排序模式: "name", "random", "chronology"
-    category: [
-        "Doujinshi",
-        "Manga",
-        "Artist CG",
-        "Game CG",
-        "Western",
-        "Non-H",
-        "Image Set",
-        "Cosplay",
-        "Asian Porn",
-        "Misc"
-    ],
-    group: [],
-};
-
-imageManagerInstance.setHideSameStemImages(appState.setting.value.hide_same_stem_images.value);
-
-function saveHistoryList() {
-    // 同步寫入，避免連續搜尋時較舊的非同步寫入覆蓋新統計。
-    try {
-        fs.writeFileSync(historyList_json, JSON.stringify(appState.historyList, null, 4), 'utf8');
-    } catch (err) {
-        console.error('寫入文件時發生錯誤:', err);
-    }
-}
-
 const defineCategory = [
     "Doujinshi",
     "Manga",
@@ -245,30 +210,62 @@ const defineCategory = [
     "Misc"
 ];
 
-function appInit() {
-    db = new DatabaseSync(local_db_path, { enableDoubleQuotedStringLiterals: true });
-    search(pageStatus.search_str, pageStatus.category, () => { }, appState.setting.value.default_sort.value);
+function createTabState() {
+    return {
+        book_id: 0,
+        img_id: 0,
+        full: false,
+        sort_flag: false,
+        home_scrollTop: 0,
+        book_scrollTop: 0,
+        search_str: "",
+        currentSort: appState.setting.value.default_sort.value,  // 追蹤當前排序模式: "name", "random", "chronology"
+        category: [...defineCategory],
+        group: [],
+    };
 }
 
-function sortGroup(mode) {
+let defaultTab = createTabState();
+
+function getTabBySender(sender) {
+    return defaultTab;
+}
+
+imageManagerInstance.setHideSameStemImages(appState.setting.value.hide_same_stem_images.value);
+
+function saveHistoryList() {
+    // 同步寫入，避免連續搜尋時較舊的非同步寫入覆蓋新統計。
+    try {
+        fs.writeFileSync(historyList_json, JSON.stringify(appState.historyList, null, 4), 'utf8');
+    } catch (err) {
+        console.error('寫入文件時發生錯誤:', err);
+    }
+}
+
+function appInit() {
+    db = new DatabaseSync(local_db_path, { enableDoubleQuotedStringLiterals: true });
+    search(defaultTab, defaultTab.search_str, defaultTab.category, () => { }, appState.setting.value.default_sort.value);
+}
+
+function sortGroup(tab, mode) {
     if (mode == "name") {
-        pageStatus.group.sort((a, b) =>
+        tab.group.sort((a, b) =>
             a.local_name.localeCompare(b.local_name, "zh-Hant-TW", { numeric: true })
         );
     }
     if (mode == "random") {
-        pageStatus.group.sort(() => Math.random() - 0.5);
+        tab.group.sort(() => Math.random() - 0.5);
     }
     if (mode == "chronology") {
-        pageStatus.group.sort((a, b) => {
+        tab.group.sort((a, b) => {
             return b.posted - a.posted;
         });
     }
-    pageStatus.currentSort = mode;
+    tab.currentSort = mode;
 }
 
-function search(searchStr, category, func_cb, sortMode = appState.setting.value.default_sort.value) {
-    pageStatus.book_id = 0;
+function search(tab, searchStr, category, func_cb, sortMode = appState.setting.value.default_sort.value) {
+    tab.book_id = 0;
 
     try {
         // 使用 convertQuery 解析搜尋字串
@@ -308,12 +305,12 @@ function search(searchStr, category, func_cb, sortMode = appState.setting.value.
 
         try {
             const rows = db.prepare(sql).all();
-            pageStatus.group = rows || [];
+            tab.group = rows || [];
         } catch (e) {
             console.log(e);
-            pageStatus.group = [];
+            tab.group = [];
         }
-        sortGroup(sortMode);
+        sortGroup(tab, sortMode);
         func_cb();
     } catch (err) {
         console.log(err);
@@ -364,22 +361,23 @@ ipcMain.on("open-file-dialog", event => {
 
 
 ipcMain.on('put-search', (event, arg) => {
+    const tab = getTabBySender(event.sender);
     if (arg.recordHistory && arg.str.trim()) {
         appState.historyList = recordSearch(appState.historyList, arg.str);
         saveHistoryList();
     }
-    pageStatus.search_str = arg.str;
+    tab.search_str = arg.str;
     if (arg.category) {
-        pageStatus.category = arg.category;
+        tab.category = [...arg.category];
     } else {
-        pageStatus.category = defineCategory;
+        tab.category = [...defineCategory];
     }
-    search(pageStatus.search_str, pageStatus.category, () => {
+    search(tab, tab.search_str, tab.category, () => {
         event.reply('put-search-reply', {
-            book_id: pageStatus.book_id,
-            group: pageStatus.group,
-            search_str: pageStatus.search_str,
-            currentSort: pageStatus.currentSort,
+            book_id: tab.book_id,
+            group: tab.group,
+            search_str: tab.search_str,
+            currentSort: tab.currentSort,
             historyList: sortHistoryList(appState.historyList),
         });
     });
@@ -405,27 +403,19 @@ ipcMain.handle('search:openWeb', async (event, query) => {
 });
 
 ipcMain.on('get-pageStatus', (event, arg) => {
+    const tab = getTabBySender(event.sender);
     if (arg != undefined) {
-        pageStatus.book_id = arg;
+        tab.book_id = arg;
     }
-    //let r = [];
-    let page_max = appState.setting.value.home_max.value;
-    /*
-    for (let i = 0; pageStatus.group[pageStatus.book_id + i] && i < page_max; i++) {
-        let n = JSON.parse(JSON.stringify(pageStatus.group[pageStatus.book_id + i]));
-        //n.local_path = getHead(pageStatus.group[pageStatus.book_id + i].local_path);
-        r.push(n);
-    }
-        */
     event.reply('get-pageStatus-reply', {
         home_max: appState.setting.value.home_max.value,
         page_max: appState.setting.value.page_max.value,
-        book_id: pageStatus.book_id,
-        img_id: pageStatus.img_id,
+        book_id: tab.book_id,
+        img_id: tab.img_id,
         dir: appState.dir,
-        search_str: pageStatus.search_str,
-        group: pageStatus.group,
-        currentSort: pageStatus.currentSort,
+        search_str: tab.search_str,
+        group: tab.group,
+        currentSort: tab.currentSort,
         uiLanguage: appState.uiLanguage,
         definition: appState.definition_db,
         globalHotkeys: appState.setting.value.keyboard_setting.value.global.value,
@@ -434,7 +424,7 @@ ipcMain.on('get-pageStatus', (event, arg) => {
         viewHotkeys: appState.setting.value.keyboard_setting.value.view.value,
         historyList: sortHistoryList(appState.historyList),
         setting: appState.setting,
-        category: pageStatus.category,
+        category: tab.category,
         appVersion: appVersion,
     });
 });
@@ -450,9 +440,7 @@ ipcMain.on('rematch', (event) => {
             console.error('刪除資料庫文件時發生錯誤:', err);
         }
         
-        pageStatus.book_id = 0;
-        pageStatus.img_id = 0;
-        pageStatus.group = [];
+        defaultTab = createTabState();
         
         mainWindow.loadURL("file://" + join(__dirname, "html", "match.html"));
     };
@@ -471,7 +459,7 @@ ipcMain.on('rematch', (event) => {
 ipcMain.on('put-settingStatus', (event, arg) => {
     if (appState.setting.value.hide_same_stem_images.value !== arg.setting.value.hide_same_stem_images.value) {
         // 切換後從第一張開始，避免沿用過濾前的頁碼。
-        pageStatus.img_id = 0;
+        getTabBySender(event.sender).img_id = 0;
     }
     appState.setting = arg.setting;
     imageManagerInstance.setHideSameStemImages(appState.setting.value.hide_same_stem_images.value);
@@ -484,19 +472,22 @@ ipcMain.on('put-settingStatus', (event, arg) => {
 });
 
 ipcMain.on('put-homeStatus', (event, arg) => {
-    pageStatus.book_id = arg.book_id;
+    const tab = getTabBySender(event.sender);
+    tab.book_id = arg.book_id;
     console.log(arg.book_id);
     event.reply('put-homeStatus-reply');
 });
 
 ipcMain.on('put-bookStatus', (event, arg) => {
-    pageStatus.img_id = arg.img_id;
-    pageStatus.book_id = arg.book_id;
+    const tab = getTabBySender(event.sender);
+    tab.img_id = arg.img_id;
+    tab.book_id = arg.book_id;
     event.reply('put-bookStatus-reply');
 });
 
 ipcMain.on('put-img_id', (event, arg) => {
-    pageStatus.img_id = arg.img_id;
+    const tab = getTabBySender(event.sender);
+    tab.img_id = arg.img_id;
     console.log(arg.img_id);
     event.reply('put-img_id-reply');
 });
@@ -514,10 +505,11 @@ ipcMain.on('put-historyList', (event, arg) => {
 })
 
 ipcMain.on('get-book', (event, arg) => {
+    const tab = getTabBySender(event.sender);
     let r = [];
     let page_max = appState.setting.value.home_max.value;
-    for (let i = 0; pageStatus.group[arg + i] && i < page_max; i++) {
-        r.push(pageStatus.group[arg + i]);
+    for (let i = 0; tab.group[arg + i] && i < page_max; i++) {
+        r.push(tab.group[arg + i]);
     }
     event.reply('book-data', r);
 });
@@ -729,17 +721,18 @@ ipcMain.on('put-match', async (event, arg) => {
 });
 
 ipcMain.on("sort", (event, arg) => {
-    sortGroup(arg);
-    //pageStatus.book_id = pageStatus.group.findIndex(element => element.local_id === id);
+    const tab = getTabBySender(event.sender);
+    sortGroup(tab, arg);
 
     event.reply("sort-reply", {
-        group: pageStatus.group,
-        book_id: pageStatus.book_id
+        group: tab.group,
+        book_id: tab.book_id
     });
 });
 
 // main
 ipcMain.on('show-context-menu', (event, arg) => {
+    const tab = getTabBySender(event.sender);
     const template = [];
     // 在群組之間插入分隔線（避免開頭或連續的分隔線）
     const separator = () => {
@@ -847,19 +840,19 @@ ipcMain.on('show-context-menu', (event, arg) => {
                 {
                     label: getTranslation('Name'),
                     type: 'checkbox',
-                    checked: pageStatus.currentSort === 'name',
+                    checked: tab.currentSort === 'name',
                     click: () => { event.sender.send('context-menu-command', 'sort', 'name'); }
                 },
                 {
                     label: getTranslation('Random'),
                     type: 'checkbox',
-                    checked: pageStatus.currentSort === 'random',
+                    checked: tab.currentSort === 'random',
                     click: () => { event.sender.send('context-menu-command', 'sort', 'random'); }
                 },
                 {
                     label: getTranslation('Chronology'),
                     type: 'checkbox',
-                    checked: pageStatus.currentSort === 'chronology',
+                    checked: tab.currentSort === 'chronology',
                     click: () => { event.sender.send('context-menu-command', 'sort', 'chronology'); }
                 }
             ]
@@ -891,17 +884,20 @@ function getBookPathByIndex(group, index) {
 
 // 獲取書本資訊 (檔案列表, 路徑列表, 頁數)
 ipcMain.handle('image:getBookInfo', async (event, { index }) => {
-    return await imageManagerInstance.getBookInfoByPath(getBookPathByIndex(pageStatus.group, index));
+    const tab = getTabBySender(event.sender);
+    return await imageManagerInstance.getBookInfoByPath(getBookPathByIndex(tab.group, index));
 });
 
 // 獲取單一圖片的路徑
 ipcMain.handle('image:getImagePath', async (event, { index, page }) => {
-    return await imageManagerInstance.getImagePathByPath(getBookPathByIndex(pageStatus.group, index), page);
+    const tab = getTabBySender(event.sender);
+    return await imageManagerInstance.getImagePathByPath(getBookPathByIndex(tab.group, index), page);
 });
 
 // 獲取封面圖片路徑
 ipcMain.handle('image:getFirstImagePath', async (event, { index }) => {
-    return await imageManagerInstance.getFirstImagePathByPath(getBookPathByIndex(pageStatus.group, index));
+    const tab = getTabBySender(event.sender);
+    return await imageManagerInstance.getFirstImagePathByPath(getBookPathByIndex(tab.group, index));
 });
 
 // 判斷指定路徑是否為有效的書本資料夾 (非同步)
@@ -917,7 +913,8 @@ ipcMain.handle('image:setGroup', async (event, { group }) => {
 // 清除快取
 ipcMain.handle('image:clearCache', async (event, { index } = {}) => {
     if (typeof index === 'number') {
-        const bookPath = getBookPathByIndex(pageStatus.group, index);
+        const tab = getTabBySender(event.sender);
+        const bookPath = getBookPathByIndex(tab.group, index);
         if (bookPath) imageManagerInstance.clearCache(bookPath);
         return true;
     }
