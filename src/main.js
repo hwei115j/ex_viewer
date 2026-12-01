@@ -13,7 +13,7 @@ let mainWindow;
 /*jshint esversion: 8 */
 const { DatabaseSync } = require("node:sqlite");
 const fs = require("fs");
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, WebContentsView, Menu, shell } = require('electron');
 
 // 註冊自訂協議（必須在 app ready 之前）
 protocol.registerSchemesAsPrivileged([
@@ -84,6 +84,7 @@ function createWindow() {
     mainWindow = new BrowserWindow({
         width: 1200,
         height: 800,
+        backgroundColor: '#303238',
         webPreferences: {
             nodeIntegration: true,
             contextIsolation: false,
@@ -107,22 +108,37 @@ function createWindow() {
         return;
     }
 
-    //appInit();
-
-    if (appState.setting.value.debug.value) {
-        mainWindow.webContents.openDevTools();
-    }
-
+    attachTabShortcutHandler(mainWindow.webContents);
+    mainWindow.on("resize", layoutActiveView);
+    mainWindow.on("maximize", layoutActiveView);
+    mainWindow.on("unmaximize", layoutActiveView);
+    mainWindow.on("enter-full-screen", () => {
+        layoutActiveView();
+        notifyTabsUpdated();
+    });
+    mainWindow.on("leave-full-screen", () => {
+        layoutActiveView();
+        notifyTabsUpdated();
+    });
     mainWindow.on("closed", function () {
+        destroyAllTabs();
         mainWindow = null;
     });
 
+    const shellHtmlPath = join(__dirname, "html", "shell.html");
+    hasShell = fs.existsSync(shellHtmlPath);
+    if (hasShell) {
+        mainWindow.loadURL("file://" + shellHtmlPath);
+    }
+
     fs.access(local_db_path, fs.constants.F_OK, (err) => {
         if (err) {
-            mainWindow.loadURL("file://" + join(__dirname, "html", "match.html"));
+            isMatchMode = true;
+            createTab({ page: "match.html", skipInitialSearch: true, activate: true });
         } else {
-            appInit();
-            mainWindow.loadURL("file://" + join(__dirname, "html", "home.html"));
+            isMatchMode = false;
+            openLocalDb();
+            createTab({ page: "home.html", activate: true });
         }
     });
 }
@@ -210,8 +226,21 @@ const defineCategory = [
     "Misc"
 ];
 
-function createTabState() {
+// ========== Tab Management ==========
+const TAB_BAR_HEIGHT = 36;
+let nextTabId = 1;
+let tabs = [];
+let activeTabId = null;
+const webContentsToTab = new Map();
+let isMatchMode = false;
+let hasShell = false;
+
+function createTabState(id) {
     return {
+        id,
+        view: null,
+        title: getTranslation("All books"),
+        fullTitle: `ex_viewer v${appVersion}`,
         book_id: 0,
         img_id: 0,
         full: false,
@@ -225,10 +254,301 @@ function createTabState() {
     };
 }
 
-let defaultTab = createTabState();
+function getTabById(tabId) {
+    return tabs.find(t => t.id === tabId) || null;
+}
+
+function getActiveTab() {
+    return getTabById(activeTabId);
+}
 
 function getTabBySender(sender) {
-    return defaultTab;
+    if (sender && webContentsToTab.has(sender.id)) {
+        return webContentsToTab.get(sender.id);
+    }
+    return getActiveTab() || tabs[0] || null;
+}
+
+function getTabBarHeight() {
+    if (!hasShell || isMatchMode || !mainWindow || mainWindow.isFullScreen()) {
+        return 0;
+    }
+    return TAB_BAR_HEIGHT;
+}
+
+function getViewBounds() {
+    if (!mainWindow || mainWindow.isDestroyed()) {
+        return { x: 0, y: 0, width: 1200, height: 800 };
+    }
+    const { width, height } = mainWindow.getContentBounds();
+    const top = getTabBarHeight();
+    return {
+        x: 0,
+        y: top,
+        width: Math.max(0, width),
+        height: Math.max(0, height - top),
+    };
+}
+
+function layoutActiveView() {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const tab = getActiveTab();
+    if (!tab || !tab.view) return;
+    tab.view.setBounds(getViewBounds());
+}
+
+function formatTabTitle(tab, rawTitle) {
+    const cleaned = (rawTitle || "").trim();
+    if (cleaned.startsWith("ex_viewer - ")) {
+        return cleaned.slice("ex_viewer - ".length) || getTranslation("All books");
+    }
+    if (!cleaned || cleaned === "ex_viewer" || cleaned === `ex_viewer v${appVersion}`) {
+        if (isMatchMode) return "ex_viewer";
+        if (tab.search_str === ".null") return getTranslation("Unmatched");
+        if (tab.search_str) return tab.search_str;
+        return getTranslation("All books");
+    }
+    return cleaned;
+}
+
+function getTabListPayload() {
+    return {
+        tabs: tabs.map(t => ({
+            id: t.id,
+            title: t.title,
+            active: t.id === activeTabId,
+        })),
+        hidden: isMatchMode || !mainWindow || mainWindow.isFullScreen(),
+    };
+}
+
+function notifyTabsUpdated() {
+    if (!hasShell || !mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.webContents.send("tabs:update", getTabListPayload());
+}
+
+function broadcastHistoryList(excludeSender = null) {
+    const sorted = sortHistoryList(appState.historyList);
+    for (const tab of tabs) {
+        if (tab.view && !tab.view.webContents.isDestroyed() && tab.view.webContents !== excludeSender) {
+            tab.view.webContents.send("historyList-updated", sorted);
+        }
+    }
+}
+
+function attachTabShortcutHandler(webContents) {
+    webContents.on("before-input-event", (event, input) => {
+        if (input.type !== "keyDown" || isMatchMode) return;
+        if (!input.control || input.alt || input.meta) return;
+
+        // 在設定頁錄製快捷鍵時不攔截，避免干擾設定
+        const url = webContents.getURL().toLowerCase();
+        if (url.endsWith("/setting.html")) return;
+
+        const key = (input.key || "").toLowerCase();
+        if (!input.shift && key === "t") {
+            event.preventDefault();
+            createTab({ page: "home.html", activate: true });
+        } else if (!input.shift && key === "w") {
+            event.preventDefault();
+            closeTab(activeTabId);
+        } else if (input.key === "Tab") {
+            event.preventDefault();
+            switchTabByOffset(input.shift ? -1 : 1);
+        }
+    });
+}
+
+function createTab(options = {}) {
+    if (!mainWindow || mainWindow.isDestroyed()) return null;
+
+    const {
+        page = "home.html",
+        searchStr = "",
+        category = null,
+        sortMode = appState.setting.value.default_sort.value,
+        recordHistory = false,
+        group = null,
+        book_id = 0,
+        img_id = 0,
+        activate = true,
+        skipInitialSearch = false,
+        sourceSender = null,
+    } = options;
+
+    const tab = createTabState(nextTabId++);
+    tab.search_str = searchStr || "";
+    tab.category = Array.isArray(category) ? [...category] : [...defineCategory];
+    tab.book_id = book_id;
+    tab.img_id = img_id;
+
+    if (recordHistory && tab.search_str.trim()) {
+        appState.historyList = recordSearch(appState.historyList, tab.search_str);
+        saveHistoryList();
+        broadcastHistoryList(sourceSender);
+    }
+
+    if (Array.isArray(group)) {
+        tab.group = [...group];
+        tab.currentSort = sortMode;
+    } else if (!skipInitialSearch && db) {
+        search(tab, tab.search_str, tab.category, () => { }, sortMode);
+        tab.book_id = book_id;
+    }
+
+    tab.title = formatTabTitle(tab, "");
+
+    const view = new WebContentsView({
+        webPreferences: {
+            nodeIntegration: true,
+            contextIsolation: false,
+        }
+    });
+    view.setBackgroundColor("#34353b");
+    view.setBounds(getViewBounds());
+
+    tab.view = view;
+    tabs.push(tab);
+    webContentsToTab.set(view.webContents.id, tab);
+
+    attachTabShortcutHandler(view.webContents);
+
+    view.webContents.on("page-title-updated", (event, title) => {
+        tab.fullTitle = title || `ex_viewer v${appVersion}`;
+        tab.title = formatTabTitle(tab, title);
+        if (tab.id === activeTabId && mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.setTitle(tab.fullTitle);
+        }
+        notifyTabsUpdated();
+    });
+
+    view.webContents.on("did-navigate", (event, url) => {
+        if (isMatchMode && !url.toLowerCase().endsWith("/match.html")) {
+            isMatchMode = false;
+            layoutActiveView();
+            notifyTabsUpdated();
+        }
+    });
+
+    if (appState.setting.value.debug.value && tabs.length === 1) {
+        view.webContents.openDevTools();
+    }
+
+    if (activate || activeTabId === null) {
+        switchTab(tab.id);
+    } else {
+        notifyTabsUpdated();
+    }
+
+    view.webContents.loadURL("file://" + join(__dirname, "html", page));
+    return tab;
+}
+
+function switchTab(tabId) {
+    if (!mainWindow || mainWindow.isDestroyed()) return false;
+    const nextTab = getTabById(tabId);
+    if (!nextTab || !nextTab.view) return false;
+
+    const prevTab = getActiveTab();
+    if (prevTab && prevTab.id !== nextTab.id && prevTab.view) {
+        try {
+            mainWindow.contentView.removeChildView(prevTab.view);
+        } catch (err) {
+            console.error("移除分頁視圖失敗:", err);
+        }
+    }
+
+    if (!prevTab || prevTab.id !== nextTab.id) {
+        mainWindow.contentView.addChildView(nextTab.view);
+    }
+
+    activeTabId = nextTab.id;
+    layoutActiveView();
+    if (!nextTab.view.webContents.isDestroyed()) {
+        nextTab.view.webContents.focus();
+    }
+    mainWindow.setTitle(nextTab.fullTitle || `ex_viewer v${appVersion}`);
+    notifyTabsUpdated();
+    return true;
+}
+
+function switchTabByOffset(offset) {
+    if (tabs.length <= 1) return;
+    const currentIndex = tabs.findIndex(t => t.id === activeTabId);
+    if (currentIndex === -1) return;
+    const nextIndex = (currentIndex + offset + tabs.length) % tabs.length;
+    switchTab(tabs[nextIndex].id);
+}
+
+function closeTab(tabId = activeTabId) {
+    if (isMatchMode) return false;
+    const index = tabs.findIndex(t => t.id === tabId);
+    if (index === -1) return false;
+
+    const tab = tabs[index];
+
+    // 只剩最後一個分頁時不關空，重置回全部本本主頁
+    if (tabs.length === 1) {
+        tab.book_id = 0;
+        tab.img_id = 0;
+        tab.search_str = "";
+        tab.category = [...defineCategory];
+        if (db) {
+            search(tab, "", tab.category, () => { }, appState.setting.value.default_sort.value);
+        } else {
+            tab.group = [];
+        }
+        tab.title = formatTabTitle(tab, "");
+        if (tab.view && !tab.view.webContents.isDestroyed()) {
+            tab.view.webContents.loadURL("file://" + join(__dirname, "html", "home.html"));
+        }
+        notifyTabsUpdated();
+        return true;
+    }
+
+    const wasActive = tab.id === activeTabId;
+    tabs.splice(index, 1);
+    if (tab.view) {
+        webContentsToTab.delete(tab.view.webContents.id);
+    }
+
+    if (wasActive) {
+        const nextTab = tabs[Math.min(index, tabs.length - 1)];
+        if (mainWindow && !mainWindow.isDestroyed() && tab.view) {
+            try {
+                mainWindow.contentView.removeChildView(tab.view);
+            } catch (err) {
+                console.error("移除關閉分頁視圖失敗:", err);
+            }
+        }
+        activeTabId = null;
+        switchTab(nextTab.id);
+    } else {
+        notifyTabsUpdated();
+    }
+
+    if (tab.view && !tab.view.webContents.isDestroyed()) {
+        tab.view.webContents.close();
+    }
+    return true;
+}
+
+function destroyAllTabs() {
+    for (const tab of tabs) {
+        if (tab.view) {
+            webContentsToTab.delete(tab.view.webContents.id);
+            if (mainWindow && !mainWindow.isDestroyed()) {
+                try {
+                    mainWindow.contentView.removeChildView(tab.view);
+                } catch (err) { }
+            }
+            if (!tab.view.webContents.isDestroyed()) {
+                tab.view.webContents.close();
+            }
+        }
+    }
+    tabs = [];
+    activeTabId = null;
 }
 
 imageManagerInstance.setHideSameStemImages(appState.setting.value.hide_same_stem_images.value);
@@ -242,9 +562,10 @@ function saveHistoryList() {
     }
 }
 
-function appInit() {
-    db = new DatabaseSync(local_db_path, { enableDoubleQuotedStringLiterals: true });
-    search(defaultTab, defaultTab.search_str, defaultTab.category, () => { }, appState.setting.value.default_sort.value);
+function openLocalDb() {
+    if (!db) {
+        db = new DatabaseSync(local_db_path, { enableDoubleQuotedStringLiterals: true });
+    }
 }
 
 function sortGroup(tab, mode) {
@@ -365,6 +686,7 @@ ipcMain.on('put-search', (event, arg) => {
     if (arg.recordHistory && arg.str.trim()) {
         appState.historyList = recordSearch(appState.historyList, arg.str);
         saveHistoryList();
+        broadcastHistoryList(event.sender);
     }
     tab.search_str = arg.str;
     if (arg.category) {
@@ -373,6 +695,8 @@ ipcMain.on('put-search', (event, arg) => {
         tab.category = [...defineCategory];
     }
     search(tab, tab.search_str, tab.category, () => {
+        tab.title = formatTabTitle(tab, "");
+        notifyTabsUpdated();
         event.reply('put-search-reply', {
             book_id: tab.book_id,
             group: tab.group,
@@ -440,9 +764,9 @@ ipcMain.on('rematch', (event) => {
             console.error('刪除資料庫文件時發生錯誤:', err);
         }
         
-        defaultTab = createTabState();
-        
-        mainWindow.loadURL("file://" + join(__dirname, "html", "match.html"));
+        destroyAllTabs();
+        isMatchMode = true;
+        createTab({ page: "match.html", skipInitialSearch: true, activate: true });
     };
     
     if (db) {
@@ -458,8 +782,10 @@ ipcMain.on('rematch', (event) => {
 
 ipcMain.on('put-settingStatus', (event, arg) => {
     if (appState.setting.value.hide_same_stem_images.value !== arg.setting.value.hide_same_stem_images.value) {
-        // 切換後從第一張開始，避免沿用過濾前的頁碼。
-        getTabBySender(event.sender).img_id = 0;
+        // 切換後所有分頁從第一張開始，避免沿用過濾前的頁碼。
+        for (const tab of tabs) {
+            tab.img_id = 0;
+        }
     }
     appState.setting = arg.setting;
     imageManagerInstance.setHideSameStemImages(appState.setting.value.hide_same_stem_images.value);
@@ -501,6 +827,7 @@ ipcMain.on('put-historyList', (event, arg) => {
         );
     }
     saveHistoryList();
+    broadcastHistoryList(event.sender);
     event.reply('put-historyList-reply', sortHistoryList(appState.historyList));
 })
 
@@ -863,8 +1190,47 @@ ipcMain.on('show-context-menu', (event, arg) => {
     // 輸入框選單項目都很短，補空白讓選單寬一點
     if (arg.isInput) template.forEach(item => { if (item.label) item.label += ' '.repeat(4); });
     const menu = Menu.buildFromTemplate(template)
-    menu.popup({ window: BrowserWindow.fromWebContents(event.sender) })
+    menu.popup({ window: mainWindow })
 })
+
+// ========== Tab IPC Handlers ==========
+ipcMain.handle('tab:list', () => {
+    return getTabListPayload();
+});
+
+ipcMain.handle('tab:create', (event, arg = {}) => {
+    if (isMatchMode) return null;
+    const opts = {
+        page: arg.page || "home.html",
+        searchStr: arg.searchStr || "",
+        category: arg.category || null,
+        sortMode: arg.sortMode || appState.setting.value.default_sort.value,
+        recordHistory: Boolean(arg.recordHistory),
+        book_id: typeof arg.book_id === "number" ? arg.book_id : 0,
+        img_id: typeof arg.img_id === "number" ? arg.img_id : 0,
+        activate: arg.activate !== false,
+        sourceSender: event.sender,
+    };
+    if (arg.fromSender) {
+        const sourceTab = getTabBySender(event.sender);
+        if (sourceTab) {
+            opts.group = sourceTab.group;
+            opts.searchStr = sourceTab.search_str;
+            opts.category = sourceTab.category;
+            opts.sortMode = sourceTab.currentSort;
+        }
+    }
+    const tab = createTab(opts);
+    return tab ? { id: tab.id } : null;
+});
+
+ipcMain.handle('tab:switch', (event, arg = {}) => {
+    return switchTab(arg.tabId);
+});
+
+ipcMain.handle('tab:close', (event, arg = {}) => {
+    return closeTab(arg.tabId !== undefined ? arg.tabId : activeTabId);
+});
 
 ipcMain.on("exit", event => {
     app.quit();
