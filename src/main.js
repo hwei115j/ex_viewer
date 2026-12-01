@@ -110,18 +110,26 @@ function createWindow() {
 
     mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     attachTabShortcutHandler(mainWindow.webContents);
+    isFullScreen = false;
     mainWindow.on("resize", layoutActiveView);
+    mainWindow.on("resized", layoutActiveView);
     mainWindow.on("maximize", layoutActiveView);
     mainWindow.on("unmaximize", layoutActiveView);
+    mainWindow.on("restore", layoutActiveView);
     mainWindow.on("enter-full-screen", () => {
-        layoutActiveView();
-        notifyTabsUpdated();
+        isFullScreen = true;
+        syncFullScreenLayout();
     });
     mainWindow.on("leave-full-screen", () => {
-        layoutActiveView();
-        notifyTabsUpdated();
+        isFullScreen = false;
+        syncFullScreenLayout();
     });
     mainWindow.on("closed", function () {
+        if (fullScreenLayoutTimer) {
+            clearTimeout(fullScreenLayoutTimer);
+            fullScreenLayoutTimer = null;
+        }
+        isFullScreen = false;
         destroyAllTabs();
         mainWindow = null;
     });
@@ -234,6 +242,8 @@ let tabs = [];
 let activeTabId = null;
 const webContentsToTab = new Map();
 let isMatchMode = false;
+let isFullScreen = false;
+let fullScreenLayoutTimer = null;
 let hasShell = false;
 
 function createTabState(id) {
@@ -271,7 +281,7 @@ function getTabBySender(sender) {
 }
 
 function getTabBarHeight() {
-    if (!hasShell || isMatchMode || !mainWindow || mainWindow.isFullScreen()) {
+    if (!hasShell || isMatchMode || !mainWindow || isFullScreen) {
         return 0;
     }
     return TAB_BAR_HEIGHT;
@@ -281,7 +291,7 @@ function getViewBounds() {
     if (!mainWindow || mainWindow.isDestroyed()) {
         return { x: 0, y: 0, width: 1200, height: 800 };
     }
-    const { width, height } = mainWindow.getContentBounds();
+    const [width, height] = mainWindow.getContentSize();
     const top = getTabBarHeight();
     return {
         x: 0,
@@ -296,6 +306,30 @@ function layoutActiveView() {
     const tab = getActiveTab();
     if (!tab || !tab.view) return;
     tab.view.setBounds(getViewBounds());
+}
+
+function syncFullScreenLayout() {
+    layoutActiveView();
+    notifyTabsUpdated();
+    if (fullScreenLayoutTimer) {
+        clearTimeout(fullScreenLayoutTimer);
+    }
+    // Windows 進出全螢幕後視窗尺寸與狀態可能延遲一拍才穩定，補一次重算確保分頁列與視圖對齊
+    fullScreenLayoutTimer = setTimeout(() => {
+        fullScreenLayoutTimer = null;
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        isFullScreen = mainWindow.isFullScreen();
+        layoutActiveView();
+        notifyTabsUpdated();
+    }, 100);
+}
+
+function toggleFullScreen() {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const next = !mainWindow.isFullScreen();
+    isFullScreen = next;
+    mainWindow.setFullScreen(next);
+    syncFullScreenLayout();
 }
 
 function formatTabTitle(tab, rawTitle) {
@@ -319,7 +353,7 @@ function getTabListPayload() {
             title: t.title,
             active: t.id === activeTabId,
         })),
-        hidden: isMatchMode || !mainWindow || mainWindow.isFullScreen(),
+        hidden: isMatchMode,
     };
 }
 
@@ -1167,7 +1201,7 @@ ipcMain.on('show-context-menu', (event, arg) => {
         template.push({
             label: getTranslation('Full Screen'),
             click: () => {
-                mainWindow.setFullScreen(!mainWindow.isFullScreen());
+                toggleFullScreen();
                 event.sender.send('context-menu-command', 'fullScreen');
             }
         });
@@ -1248,7 +1282,7 @@ ipcMain.on("exit", event => {
 });
 
 ipcMain.on('toggle-fullscreen', () => {
-    mainWindow.setFullScreen(!mainWindow.isFullScreen());
+    toggleFullScreen();
 });
 
 // ========== ImageManager IPC Handlers ==========
