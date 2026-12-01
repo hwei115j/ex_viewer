@@ -127,20 +127,19 @@ function decreaseImageWidth() {
  */
 function getCurrentVisibleIndex() {
     if (!scrollContainer || !imageElements.length) return 0;
-    
+
+    const containerRect = scrollContainer.getBoundingClientRect();
     for (let i = 0; i < imageElements.length; i++) {
         const wrapper = imageElements[i];
         if (!wrapper) continue;
-        
+
         const rect = wrapper.getBoundingClientRect();
-        const containerRect = scrollContainer.getBoundingClientRect();
-        
-        if (rect.top >= containerRect.top - scrollContainer.clientHeight / 2) {
+        if (rect.bottom > containerRect.top) {
             return i;
         }
     }
-    
-    return 0;
+
+    return imageElements.length - 1;
 }
 
 /**
@@ -379,6 +378,7 @@ async function hotkeyHandle(event) {
     
     if (isKey("back")) {
         //back
+        img_id = getCurrentVisibleIndex();
         ipcRenderer.send('put-bookStatus', { img_id: img_id, book_id: book_id });
         ipcRenderer.once('put-bookStatus-reply', (e) => {
             console.log("back");
@@ -498,6 +498,7 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
     } else if (command === 'nextBook') {
         gotoNextBook();
     } else if (command === 'previousPage') {
+        img_id = getCurrentVisibleIndex();
         ipcRenderer.send('put-bookStatus', { img_id: img_id, book_id: book_id });
         ipcRenderer.once('put-bookStatus-reply', (e) => {
             console.log("back");
