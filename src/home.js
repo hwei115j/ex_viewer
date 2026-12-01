@@ -181,7 +181,27 @@ function createPage() {
                 window.location.href = "book.html";
             });
         };
-        card.querySelectorAll(".home-open").forEach(button => button.addEventListener("click", open));
+        const openInBackgroundTab = () => {
+            ipcRenderer.invoke("tab:create", {
+                page: "book.html",
+                fromSender: true,
+                book_id: i,
+                img_id: 0,
+                activate: false
+            });
+        };
+        card.querySelectorAll(".home-open").forEach(button => {
+            button.addEventListener("click", open);
+            button.addEventListener("mousedown", event => {
+                if (event.button === 1) event.preventDefault();
+            });
+            button.addEventListener("auxclick", event => {
+                if (event.button === 1) {
+                    event.preventDefault();
+                    openInBackgroundTab();
+                }
+            });
+        });
         card.addEventListener("contextmenu", event => {
             event.preventDefault();
             event.stopPropagation();
@@ -399,6 +419,21 @@ function updateHistoryList() {
             document.getElementById("f_search").value = historyList[index].text;
             document.getElementById("from_onsubmit").onsubmit();
         });
+        link.addEventListener('mousedown', (event) => {
+            if (event.button === 1) event.preventDefault();
+        });
+        link.addEventListener('auxclick', (event) => {
+            if (event.button === 1) {
+                event.preventDefault();
+                ipcRenderer.invoke("tab:create", {
+                    page: "home.html",
+                    searchStr: historyList[index].text,
+                    category: [...category],
+                    recordHistory: true,
+                    activate: false
+                });
+            }
+        });
     });
     document.querySelectorAll('#historyList li').forEach((item, index) => {
         item.addEventListener('contextmenu', (event) => {
@@ -494,6 +529,9 @@ function updateHome() {
     document.getElementById("f_search").value = search_str;
     const label = search_str === ".null" ? getTranslation("Unmatched") :
         search_str ? getTranslation("Search") + ": " + search_str : getTranslation("All books");
+    const tabLabel = search_str === ".null" ? getTranslation("Unmatched") :
+        search_str ? search_str : getTranslation("All books");
+    document.title = `ex_viewer - ${tabLabel}`;
     document.getElementById("viewTitle").textContent = label;
     document.getElementById("allBooks").classList.toggle("active", !search_str);
     document.getElementById("notMatched").classList.toggle("active", search_str === ".null");
@@ -591,6 +629,11 @@ function hotkeyHandle(event) {
 }
 
 ipcRenderer.on('put-historyList-reply', (event, list) => {
+    historyList = list;
+    updateHistoryList();
+});
+
+ipcRenderer.on('historyList-updated', (event, list) => {
     historyList = list;
     updateHistoryList();
 });
