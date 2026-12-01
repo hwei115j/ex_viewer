@@ -207,6 +207,7 @@ function createPage() {
             event.stopPropagation();
             const zoom = webFrame.getZoomFactor();
             ipcRenderer.send("show-context-menu", {
+                bookIndex: i,
                 filePath: group[i].local_path,
                 fileName: group[i].local_name,
                 selectedText: window.getSelection().toString(),
@@ -706,5 +707,14 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
     }
     if (command === 'sort') {
         applySort(text);
+    }
+    if (command === 'openInNewTab') {
+        ipcRenderer.invoke("tab:create", {
+            page: "book.html",
+            fromSender: true,
+            book_id: text,
+            img_id: 0,
+            activate: false
+        });
     }
 });

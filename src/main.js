@@ -385,7 +385,7 @@ function createTab(options = {}) {
     if (recordHistory && tab.search_str.trim()) {
         appState.historyList = recordSearch(appState.historyList, tab.search_str);
         saveHistoryList();
-        broadcastHistoryList(sourceSender);
+        broadcastHistoryList();
     }
 
     if (Array.isArray(group)) {
@@ -1106,12 +1106,21 @@ ipcMain.on('show-context-menu', (event, arg) => {
             label: getTranslation('Search Locally'),
             click: () => { event.sender.send('context-menu-command', 'searchLocal', arg.selectedText); }
         }, {
+            label: getTranslation('Search in New Tab'),
+            click: () => { event.sender.send('context-menu-command', 'searchLocalNewTab', arg.selectedText); }
+        }, {
             label: getTranslation('Search Web'),
             click: () => { event.sender.send('context-menu-command', 'searchWeb', arg.selectedText); }
         });
     }
 
     separator();
+    if (typeof arg.bookIndex === 'number' && !arg.selectedText) {
+        template.push({
+            label: getTranslation('Open in New Tab'),
+            click: () => { event.sender.send('context-menu-command', 'openInNewTab', arg.bookIndex); }
+        });
+    }
     if (arg.previousPage) {
         template.push({
             label: getTranslation('Previous page'),

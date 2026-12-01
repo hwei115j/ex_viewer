@@ -580,6 +580,9 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
     } else if (command === 'searchLocal') {
         const query = text.trim();
         if (query) searchLocally(query);
+    } else if (command === 'searchLocalNewTab') {
+        const query = text.trim();
+        if (query) searchLocallyInNewTab(query);
     } else if (command === 'searchWeb') {
         const query = text.trim();
         if (query) searchWeb(query);
