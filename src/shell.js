@@ -3,12 +3,20 @@ const { ipcRenderer } = require("electron");
 
 const tabBar = document.getElementById("tabBar");
 const tabList = document.getElementById("tabList");
+const backBtn = document.getElementById("backBtn");
 const scrollLeftBtn = document.getElementById("scrollLeftBtn");
 const scrollRightBtn = document.getElementById("scrollRightBtn");
 const newTabBtn = document.getElementById("newTabBtn");
 
-const SCROLL_STEP = 260+3; // 單一分頁寬度 (160px) + 間距 (3px)
+const TAB_BAR_HEIGHT = 44;
+const TAB_WIDTH = 200;
+const TAB_GAP = 3;
+const SCROLL_STEP = TAB_WIDTH + TAB_GAP;
 let lastActiveTabId = null;
+
+document.documentElement.style.setProperty("--tab-bar-height", `${TAB_BAR_HEIGHT}px`);
+document.documentElement.style.setProperty("--tab-width", `${TAB_WIDTH}px`);
+document.documentElement.style.setProperty("--tab-gap", `${TAB_GAP}px`);
 
 function updateScrollButtons() {
     const extra = scrollLeftBtn.classList.contains("hidden")
@@ -31,6 +39,7 @@ function renderTabs(payload) {
 
     const prevScrollLeft = tabList.scrollLeft;
     tabBar.classList.toggle("hidden", Boolean(payload.hidden));
+    backBtn.disabled = !payload.canGoBack;
     tabList.innerHTML = "";
 
     const items = Array.isArray(payload.tabs) ? payload.tabs : [];
@@ -100,6 +109,10 @@ function renderTabs(payload) {
     });
 }
 
+backBtn.addEventListener("click", () => {
+    ipcRenderer.invoke("tab:back");
+});
+
 scrollLeftBtn.addEventListener("click", () => {
     tabList.scrollBy({ left: -SCROLL_STEP, behavior: "smooth" });
 });
@@ -127,6 +140,7 @@ ipcRenderer.on("tabs:update", (event, payload) => {
     renderTabs(payload);
 });
 
+ipcRenderer.invoke("tab:setBarHeight", TAB_BAR_HEIGHT);
 ipcRenderer.invoke("tab:list").then(renderTabs).catch(err => {
     console.error("Failed to load tab list:", err);
 });

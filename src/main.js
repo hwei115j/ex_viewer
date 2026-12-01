@@ -236,7 +236,7 @@ const defineCategory = [
 ];
 
 // ========== Tab Management ==========
-const TAB_BAR_HEIGHT = 36;
+let tabBarHeight = 44;
 let nextTabId = 1;
 let tabs = [];
 let activeTabId = null;
@@ -284,7 +284,7 @@ function getTabBarHeight() {
     if (!hasShell || isMatchMode || !mainWindow || isFullScreen) {
         return 0;
     }
-    return TAB_BAR_HEIGHT;
+    return tabBarHeight;
 }
 
 function getViewBounds() {
@@ -346,6 +346,18 @@ function formatTabTitle(tab, rawTitle) {
     return cleaned;
 }
 
+function getTabPageName(tab) {
+    if (!tab || !tab.view || tab.view.webContents.isDestroyed()) return "";
+    const url = tab.view.webContents.getURL();
+    if (!url) return "";
+    return url.split(/[?#]/)[0].split("/").pop().toLowerCase();
+}
+
+function canTabGoBack(tab) {
+    const page = getTabPageName(tab);
+    return Boolean(page) && page !== "home.html" && page !== "match.html";
+}
+
 function getTabListPayload() {
     return {
         tabs: tabs.map(t => ({
@@ -354,6 +366,7 @@ function getTabListPayload() {
             active: t.id === activeTabId,
         })),
         hidden: isMatchMode,
+        canGoBack: canTabGoBack(getActiveTab()),
     };
 }
 
@@ -462,6 +475,8 @@ function createTab(options = {}) {
         if (isMatchMode && !url.toLowerCase().endsWith("/match.html")) {
             isMatchMode = false;
             layoutActiveView();
+        }
+        if (tab.id === activeTabId) {
             notifyTabsUpdated();
         }
     });
@@ -1275,6 +1290,27 @@ ipcMain.handle('tab:switch', (event, arg = {}) => {
 
 ipcMain.handle('tab:close', (event, arg = {}) => {
     return closeTab(arg.tabId !== undefined ? arg.tabId : activeTabId);
+});
+
+ipcMain.handle('tab:back', () => {
+    const tab = getActiveTab();
+    if (!canTabGoBack(tab)) return false;
+    const page = getTabPageName(tab);
+    if (page === "setting.html") {
+        tab.view.webContents.loadURL("file://" + join(__dirname, "html", "home.html"));
+    } else {
+        tab.view.webContents.send("context-menu-command", "previousPage");
+    }
+    tab.view.webContents.focus();
+    return true;
+});
+
+ipcMain.handle('tab:setBarHeight', (event, height) => {
+    if (typeof height === 'number' && height >= 0) {
+        tabBarHeight = height;
+        layoutActiveView();
+    }
+    return tabBarHeight;
 });
 
 ipcMain.on("exit", event => {
