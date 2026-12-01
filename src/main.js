@@ -108,6 +108,7 @@ function createWindow() {
         return;
     }
 
+    mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     attachTabShortcutHandler(mainWindow.webContents);
     mainWindow.on("resize", layoutActiveView);
     mainWindow.on("maximize", layoutActiveView);
@@ -411,6 +412,7 @@ function createTab(options = {}) {
     tabs.push(tab);
     webContentsToTab.set(view.webContents.id, tab);
 
+    view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     attachTabShortcutHandler(view.webContents);
 
     view.webContents.on("page-title-updated", (event, title) => {
