@@ -53,9 +53,8 @@
             display: flex;
             align-items: center;
             gap: 6px;
-            flex: 0 1 180px;
-            min-width: 88px;
-            max-width: 220px;
+            flex: 0 0 160px;
+            width: 160px;
             height: 30px;
             padding: 0 6px 0 10px;
             border: 1px solid transparent;
@@ -108,6 +107,37 @@
             color: #ffffff;
         }
 
+        .tab-scroll {
+            display: grid;
+            place-items: center;
+            flex: none;
+            width: 24px;
+            height: 28px;
+            margin: 0 2px 3px;
+            padding: 0;
+            border: 0;
+            border-radius: 4px;
+            background: transparent;
+            color: #c7cbd1;
+            font-size: 16px;
+            line-height: 1;
+            cursor: pointer;
+        }
+
+        .tab-scroll.hidden {
+            display: none;
+        }
+
+        .tab-scroll:disabled {
+            opacity: 0.35;
+            cursor: default;
+        }
+
+        .tab-scroll:not(:disabled):hover {
+            background: #3a3e46;
+            color: #ffffff;
+        }
+
         .tab-add {
             display: grid;
             place-items: center;
@@ -132,6 +162,7 @@
 
         .tab-item:focus-visible,
         .tab-close:focus-visible,
+        .tab-scroll:focus-visible,
         .tab-add:focus-visible {
             outline: 2px solid #65afd0;
             outline-offset: -2px;
@@ -140,7 +171,9 @@
 </head>
 <body>
     <header id="tabBar" class="tab-bar" role="tablist" aria-label="Tabs">
+        <button type="button" id="scrollLeftBtn" class="tab-scroll hidden" aria-label="Scroll tabs left">‹</button>
         <div id="tabList" class="tab-list"></div>
+        <button type="button" id="scrollRightBtn" class="tab-scroll hidden" aria-label="Scroll tabs right">›</button>
         <button type="button" id="newTabBtn" class="tab-add" title="Ctrl+T" aria-label="New Tab">+</button>
     </header>
     <script src="../shell.js"></script>
