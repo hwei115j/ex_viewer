@@ -250,6 +250,7 @@ function createTabState(id) {
     return {
         id,
         view: null,
+        webContentsId: null,
         title: getTranslation("All books"),
         fullTitle: `ex_viewer v${appVersion}`,
         book_id: 0,
@@ -274,10 +275,7 @@ function getActiveTab() {
 }
 
 function getTabBySender(sender) {
-    if (sender && webContentsToTab.has(sender.id)) {
-        return webContentsToTab.get(sender.id);
-    }
-    return getActiveTab() || tabs[0] || null;
+    return (sender && webContentsToTab.get(sender.id)) || null;
 }
 
 function getTabBarHeight() {
@@ -456,8 +454,9 @@ function createTab(options = {}) {
     view.setBounds(getViewBounds());
 
     tab.view = view;
+    tab.webContentsId = view.webContents.id;
     tabs.push(tab);
-    webContentsToTab.set(view.webContents.id, tab);
+    webContentsToTab.set(tab.webContentsId, tab);
 
     view.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     attachTabShortcutHandler(view.webContents);
@@ -559,8 +558,8 @@ function closeTab(tabId = activeTabId) {
 
     const wasActive = tab.id === activeTabId;
     tabs.splice(index, 1);
-    if (tab.view) {
-        webContentsToTab.delete(tab.view.webContents.id);
+    if (tab.webContentsId !== null) {
+        webContentsToTab.delete(tab.webContentsId);
     }
 
     if (wasActive) {
@@ -587,17 +586,19 @@ function closeTab(tabId = activeTabId) {
 function destroyAllTabs() {
     for (const tab of tabs) {
         if (tab.view) {
-            webContentsToTab.delete(tab.view.webContents.id);
             if (mainWindow && !mainWindow.isDestroyed()) {
                 try {
                     mainWindow.contentView.removeChildView(tab.view);
                 } catch (err) { }
             }
-            if (!tab.view.webContents.isDestroyed()) {
-                tab.view.webContents.close();
-            }
+            try {
+                if (tab.view.webContents && !tab.view.webContents.isDestroyed()) {
+                    tab.view.webContents.close();
+                }
+            } catch (err) { }
         }
     }
+    webContentsToTab.clear();
     tabs = [];
     activeTabId = null;
 }
@@ -734,6 +735,7 @@ ipcMain.on("open-file-dialog", event => {
 
 ipcMain.on('put-search', (event, arg) => {
     const tab = getTabBySender(event.sender);
+    if (!tab) return;
     if (arg.recordHistory && arg.str.trim()) {
         appState.historyList = recordSearch(appState.historyList, arg.str);
         saveHistoryList();
@@ -779,6 +781,7 @@ ipcMain.handle('search:openWeb', async (event, query) => {
 
 ipcMain.on('get-pageStatus', (event, arg) => {
     const tab = getTabBySender(event.sender);
+    if (!tab) return;
     if (arg != undefined) {
         tab.book_id = arg;
     }
@@ -850,6 +853,7 @@ ipcMain.on('put-settingStatus', (event, arg) => {
 
 ipcMain.on('put-homeStatus', (event, arg) => {
     const tab = getTabBySender(event.sender);
+    if (!tab) return;
     tab.book_id = arg.book_id;
     console.log(arg.book_id);
     event.reply('put-homeStatus-reply');
@@ -857,6 +861,7 @@ ipcMain.on('put-homeStatus', (event, arg) => {
 
 ipcMain.on('put-bookStatus', (event, arg) => {
     const tab = getTabBySender(event.sender);
+    if (!tab) return;
     tab.img_id = arg.img_id;
     tab.book_id = arg.book_id;
     event.reply('put-bookStatus-reply');
@@ -864,6 +869,7 @@ ipcMain.on('put-bookStatus', (event, arg) => {
 
 ipcMain.on('put-img_id', (event, arg) => {
     const tab = getTabBySender(event.sender);
+    if (!tab) return;
     tab.img_id = arg.img_id;
     console.log(arg.img_id);
     event.reply('put-img_id-reply');
@@ -884,6 +890,7 @@ ipcMain.on('put-historyList', (event, arg) => {
 
 ipcMain.on('get-book', (event, arg) => {
     const tab = getTabBySender(event.sender);
+    if (!tab) return;
     let r = [];
     let page_max = appState.setting.value.home_max.value;
     for (let i = 0; tab.group[arg + i] && i < page_max; i++) {
@@ -1100,6 +1107,7 @@ ipcMain.on('put-match', async (event, arg) => {
 
 ipcMain.on("sort", (event, arg) => {
     const tab = getTabBySender(event.sender);
+    if (!tab) return;
     sortGroup(tab, arg);
 
     event.reply("sort-reply", {
@@ -1111,6 +1119,7 @@ ipcMain.on("sort", (event, arg) => {
 // main
 ipcMain.on('show-context-menu', (event, arg) => {
     const tab = getTabBySender(event.sender);
+    if (!tab) return;
     const template = [];
     // 在群組之間插入分隔線（避免開頭或連續的分隔線）
     const separator = () => {
@@ -1332,18 +1341,21 @@ function getBookPathByIndex(group, index) {
 // 獲取書本資訊 (檔案列表, 路徑列表, 頁數)
 ipcMain.handle('image:getBookInfo', async (event, { index }) => {
     const tab = getTabBySender(event.sender);
+    if (!tab) return null;
     return await imageManagerInstance.getBookInfoByPath(getBookPathByIndex(tab.group, index));
 });
 
 // 獲取單一圖片的路徑
 ipcMain.handle('image:getImagePath', async (event, { index, page }) => {
     const tab = getTabBySender(event.sender);
+    if (!tab) return null;
     return await imageManagerInstance.getImagePathByPath(getBookPathByIndex(tab.group, index), page);
 });
 
 // 獲取封面圖片路徑
 ipcMain.handle('image:getFirstImagePath', async (event, { index }) => {
     const tab = getTabBySender(event.sender);
+    if (!tab) return null;
     return await imageManagerInstance.getFirstImagePathByPath(getBookPathByIndex(tab.group, index));
 });
 
@@ -1361,6 +1373,7 @@ ipcMain.handle('image:setGroup', async (event, { group }) => {
 ipcMain.handle('image:clearCache', async (event, { index } = {}) => {
     if (typeof index === 'number') {
         const tab = getTabBySender(event.sender);
+        if (!tab) return true;
         const bookPath = getBookPathByIndex(tab.group, index);
         if (bookPath) imageManagerInstance.clearCache(bookPath);
         return true;
