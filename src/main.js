@@ -819,6 +819,7 @@ ipcMain.on('rematch', (event) => {
         }
         
         destroyAllTabs();
+        imageManagerInstance.clearCache();
         isMatchMode = true;
         createTab({ page: "match.html", skipInitialSearch: true, activate: true });
     };
@@ -835,12 +836,8 @@ ipcMain.on('rematch', (event) => {
 });
 
 ipcMain.on('put-settingStatus', (event, arg) => {
-    if (appState.setting.value.hide_same_stem_images.value !== arg.setting.value.hide_same_stem_images.value) {
-        // 切換後所有分頁從第一張開始，避免沿用過濾前的頁碼。
-        for (const tab of tabs) {
-            tab.img_id = 0;
-        }
-    }
+    const hideSameStemChanged =
+        appState.setting.value.hide_same_stem_images.value !== arg.setting.value.hide_same_stem_images.value;
     appState.setting = arg.setting;
     imageManagerInstance.setHideSameStemImages(appState.setting.value.hide_same_stem_images.value);
     //console.log(arg.setting);
@@ -848,6 +845,16 @@ ipcMain.on('put-settingStatus', (event, arg) => {
     // 即時更新語言設定
     appState.uiLanguage = loadUiLanguage(appState.setting);
     appState.definition_db = loadDefinition(appState.setting);
+    if (hideSameStemChanged) {
+        // 切換後所有分頁從第一張開始，並重載停留在書本／閱讀頁的分頁以同步最新圖片清單。
+        const reloadPages = new Set(["book.html", "naiveviewer.html", "scrollviewer.html"]);
+        for (const tab of tabs) {
+            tab.img_id = 0;
+            if (tab.view && !tab.view.webContents.isDestroyed() && reloadPages.has(getTabPageName(tab))) {
+                tab.view.webContents.reload();
+            }
+        }
+    }
     event.reply('put-settingStatus-reply');
 });
 
@@ -1084,6 +1091,7 @@ ipcMain.on('put-match', async (event, arg) => {
         event.reply("put-match-reply", { totalBooks: book_list.length, currentBooks: book_list.length });
     }
 
+    imageManagerInstance.clearCache();
     appState.dir.dir = path_list;
     appState.dir.layers = layers_list;
     db = new DatabaseSync(local_db_path, { enableDoubleQuotedStringLiterals: true });
