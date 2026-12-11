@@ -494,6 +494,13 @@ function createTab(options = {}) {
     return tab;
 }
 
+function focusActiveTab() {
+    const tab = getActiveTab();
+    if (tab && tab.view && !tab.view.webContents.isDestroyed()) {
+        tab.view.webContents.focus();
+    }
+}
+
 function switchTab(tabId) {
     if (!mainWindow || mainWindow.isDestroyed()) return false;
     const nextTab = getTabById(tabId);
@@ -514,9 +521,7 @@ function switchTab(tabId) {
 
     activeTabId = nextTab.id;
     layoutActiveView();
-    if (!nextTab.view.webContents.isDestroyed()) {
-        nextTab.view.webContents.focus();
-    }
+    focusActiveTab();
     mainWindow.setTitle(nextTab.fullTitle || `ex_viewer v${appVersion}`);
     notifyTabsUpdated();
     return true;
@@ -552,6 +557,7 @@ function closeTab(tabId = activeTabId) {
         if (tab.view && !tab.view.webContents.isDestroyed()) {
             tab.view.webContents.loadURL("file://" + join(__dirname, "html", "home.html"));
         }
+        focusActiveTab();
         notifyTabsUpdated();
         return true;
     }
@@ -574,6 +580,7 @@ function closeTab(tabId = activeTabId) {
         activeTabId = null;
         switchTab(nextTab.id);
     } else {
+        focusActiveTab();
         notifyTabsUpdated();
     }
 
@@ -1318,7 +1325,12 @@ ipcMain.handle('tab:back', () => {
     } else {
         tab.view.webContents.send("context-menu-command", "previousPage");
     }
-    tab.view.webContents.focus();
+    focusActiveTab();
+    return true;
+});
+
+ipcMain.handle('tab:focusActive', () => {
+    focusActiveTab();
     return true;
 });
 

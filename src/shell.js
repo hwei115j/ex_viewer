@@ -13,6 +13,8 @@ const TAB_WIDTH = 200;
 const TAB_GAP = 3;
 const SCROLL_STEP = TAB_WIDTH + TAB_GAP;
 let lastActiveTabId = null;
+let pendingRevealActive = false;
+let layoutRafId = null;
 
 document.documentElement.style.setProperty("--tab-bar-height", `${TAB_BAR_HEIGHT}px`);
 document.documentElement.style.setProperty("--tab-width", `${TAB_WIDTH}px`);
@@ -43,7 +45,6 @@ function renderTabs(payload) {
     tabList.innerHTML = "";
 
     const items = Array.isArray(payload.tabs) ? payload.tabs : [];
-    let activeEl = null;
     let activeTabId = null;
 
     for (const tab of items) {
@@ -90,21 +91,30 @@ function renderTabs(payload) {
         tabList.appendChild(item);
 
         if (tab.active) {
-            activeEl = item;
             activeTabId = tab.id;
         }
     }
 
     tabList.scrollLeft = prevScrollLeft;
 
-    const shouldRevealActive = activeEl && activeTabId !== lastActiveTabId;
+    if (activeTabId !== null && activeTabId !== lastActiveTabId) {
+        pendingRevealActive = true;
+    }
     lastActiveTabId = activeTabId;
 
-    requestAnimationFrame(() => {
+    if (layoutRafId !== null) {
+        cancelAnimationFrame(layoutRafId);
+    }
+    layoutRafId = requestAnimationFrame(() => {
+        layoutRafId = null;
         updateScrollButtons();
-        if (shouldRevealActive) {
-            activeEl.scrollIntoView({ block: "nearest", inline: "nearest" });
-            updateScrollButtons();
+        if (pendingRevealActive) {
+            pendingRevealActive = false;
+            const currentActiveEl = tabList.querySelector(".tab-item.active");
+            if (currentActiveEl) {
+                currentActiveEl.scrollIntoView({ block: "nearest", inline: "nearest" });
+                updateScrollButtons();
+            }
         }
     });
 }
@@ -115,10 +125,12 @@ backBtn.addEventListener("click", () => {
 
 scrollLeftBtn.addEventListener("click", () => {
     tabList.scrollBy({ left: -SCROLL_STEP, behavior: "smooth" });
+    ipcRenderer.invoke("tab:focusActive");
 });
 
 scrollRightBtn.addEventListener("click", () => {
     tabList.scrollBy({ left: SCROLL_STEP, behavior: "smooth" });
+    ipcRenderer.invoke("tab:focusActive");
 });
 
 newTabBtn.addEventListener("click", () => {
