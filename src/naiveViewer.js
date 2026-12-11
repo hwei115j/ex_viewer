@@ -578,6 +578,14 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
         window.onresize = image_view;
         sizeWidth = 0;
     } else if (command === 'previousPage') {
+        if (typeof book_id !== "number") {
+            if (viewer) {
+                viewer.destroy();
+            }
+            eventDisable();
+            window.location.href = "book.html";
+            return;
+        }
         ipcRenderer.send('put-bookStatus', { img_id: img_id, book_id: book_id });
         ipcRenderer.once('put-bookStatus-reply', (e) => {
             console.log("back");

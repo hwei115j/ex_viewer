@@ -20,6 +20,8 @@ let totalPagesSpan;
 
 // 圖片元素陣列
 let imageElements = [];
+let initialScrollReady = false;
+let initScrollTimer = null;
 
 /**
  * 上一本書
@@ -126,7 +128,9 @@ function decreaseImageWidth() {
  * 取得目前可見的圖片索引
  */
 function getCurrentVisibleIndex() {
-    if (!scrollContainer || !imageElements.length) return 0;
+    if (!initialScrollReady || !scrollContainer || !imageElements.length) {
+        return typeof img_id === "number" ? img_id : 0;
+    }
 
     const containerRect = scrollContainer.getBoundingClientRect();
     for (let i = 0; i < imageElements.length; i++) {
@@ -250,6 +254,12 @@ async function scrollToImage(index, behavior = 'auto') {
  * 初始化載入
  */
 async function initializeViewer() {
+    initialScrollReady = false;
+    if (initScrollTimer) {
+        clearTimeout(initScrollTimer);
+        initScrollTimer = null;
+    }
+
     // 保存初始頁面索引，避免被滾動事件覆蓋
     const targetPage = img_id;
     
@@ -273,12 +283,16 @@ async function initializeViewer() {
     
     // 如果有指定初始頁面，滾動到該頁面
     if (targetPage >= 0 && targetPage < bookInfo.length) {
-        setTimeout(() => {
-            scrollToImage(targetPage);
+        initScrollTimer = setTimeout(async () => {
+            initScrollTimer = null;
+            await scrollToImage(targetPage);
+            initialScrollReady = true;
             if (targetPage === 0) {
                 // showToast(getTranslation("first page"));
             }
         }, 100);
+    } else {
+        initialScrollReady = true;
     }
 }
 
@@ -498,6 +512,11 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
     } else if (command === 'nextBook') {
         gotoNextBook();
     } else if (command === 'previousPage') {
+        if (typeof book_id !== "number") {
+            eventDisable();
+            window.location.href = "book.html";
+            return;
+        }
         img_id = getCurrentVisibleIndex();
         ipcRenderer.send('put-bookStatus', { img_id: img_id, book_id: book_id });
         ipcRenderer.once('put-bookStatus-reply', (e) => {

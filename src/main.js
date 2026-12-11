@@ -868,7 +868,9 @@ ipcMain.on('put-settingStatus', (event, arg) => {
 ipcMain.on('put-homeStatus', (event, arg) => {
     const tab = getTabBySender(event.sender);
     if (!tab) return;
-    tab.book_id = arg.book_id;
+    if (typeof arg.book_id === "number") {
+        tab.book_id = arg.book_id;
+    }
     console.log(arg.book_id);
     event.reply('put-homeStatus-reply');
 });
@@ -876,15 +878,21 @@ ipcMain.on('put-homeStatus', (event, arg) => {
 ipcMain.on('put-bookStatus', (event, arg) => {
     const tab = getTabBySender(event.sender);
     if (!tab) return;
-    tab.img_id = arg.img_id;
-    tab.book_id = arg.book_id;
+    if (typeof arg.img_id === "number") {
+        tab.img_id = arg.img_id;
+    }
+    if (typeof arg.book_id === "number") {
+        tab.book_id = arg.book_id;
+    }
     event.reply('put-bookStatus-reply');
 });
 
 ipcMain.on('put-img_id', (event, arg) => {
     const tab = getTabBySender(event.sender);
     if (!tab) return;
-    tab.img_id = arg.img_id;
+    if (typeof arg.img_id === "number") {
+        tab.img_id = arg.img_id;
+    }
     console.log(arg.img_id);
     event.reply('put-img_id-reply');
 });

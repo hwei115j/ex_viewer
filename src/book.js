@@ -587,6 +587,10 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
         const query = text.trim();
         if (query) searchWeb(query);
     } else if (command === 'previousPage') {
+        if (typeof book_id !== "number") {
+            window.location.href = "home.html";
+            return;
+        }
         ipcRenderer.send('put-bookStatus', { img_id: 0, book_id: book_id });
         ipcRenderer.once('put-bookStatus-reply', (e) => {
             console.log("back");
