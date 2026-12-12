@@ -253,6 +253,7 @@
                         },
                         "prev_book": {
                             "text": "Previous Book",
+                            "type": "key",
                             "value": [
                                 [
                                     17,

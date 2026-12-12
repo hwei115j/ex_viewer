@@ -108,6 +108,18 @@ function createWindow() {
         return;
     }
 
+    if (settingFileBroken) {
+        settingFileBroken = false;
+        dialog.showMessageBoxSync(mainWindow, {
+            type: 'warning',
+            buttons: [getTranslation('OK')],
+            defaultId: 0,
+            noLink: true,
+            title: getTranslation('Warning'),
+            message: getTranslation('Failed to read setting.json. Default settings are used, and the original file was saved as setting.json.broken.')
+        });
+    }
+
     mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
     attachTabShortcutHandler(mainWindow.webContents);
     isFullScreen = false;
@@ -158,26 +170,81 @@ if (!fs.existsSync(setting_path)) {
     fs.copyFileSync(default_setting_path, setting_path);
 }
 
-let appState = {
-    setting: (() => {
-        try {
-            const setting = JSON.parse(fs.readFileSync(setting_path).toString());
-            if (!setting.value.web_search_site) {
-                setting.value.web_search_site = JSON.parse(fs.readFileSync(default_setting_path).toString()).value.web_search_site;
+// setting.json 解析失敗並已另存為 .broken 時設為 true，待主視窗建立後提示使用者
+let settingFileBroken = false;
+
+/**
+ * 檢查使用者設定中的值能否套用到對應的預設設定項
+ * @param {object} defItem - 預設設定中的設定項
+ * @param {*} value - 使用者設定中的值
+ * @returns {boolean}
+ */
+function isValidSettingValue(defItem, value) {
+    switch (defItem.type) {
+        case "enum":
+            return defItem.options.includes(value);
+        case "key":
+            // 每個快捷鍵為單一按鍵碼，或最多兩鍵的組合；空陣列代表使用者清空了快捷鍵
+            return Array.isArray(value) && value.every(k =>
+                Number.isInteger(k) ||
+                (Array.isArray(k) && k.length >= 1 && k.length <= 2 && k.every(Number.isInteger)));
+        default:
+            return typeof value === typeof defItem.value;
+    }
+}
+
+/**
+ * 以預設設定為基底，依路徑套用使用者設定中合法的值。
+ * 結構與 text/type/options 一律以預設設定為準，使用者設定只提供值。
+ * @param {object} defNode - 預設設定節點（會被直接修改）
+ * @param {object} userNode - 使用者設定中相同路徑的節點
+ * @returns {object} 合併後的 defNode
+ */
+function mergeSetting(defNode, userNode) {
+    if (!userNode || typeof userNode !== "object") return defNode;
+    if (defNode.type === "list") {
+        if (userNode.value && typeof userNode.value === "object") {
+            for (const key in defNode.value) {
+                mergeSetting(defNode.value[key], userNode.value[key]);
             }
-            if (!setting.value.hide_same_stem_images) {
-                setting.value.hide_same_stem_images = JSON.parse(fs.readFileSync(default_setting_path).toString()).value.hide_same_stem_images;
-            }
-            if (!setting.value.default_sort) {
-                setting.value.default_sort = JSON.parse(fs.readFileSync(default_setting_path).toString()).value.default_sort;
-            } else if (!["name", "random", "chronology"].includes(setting.value.default_sort.value)) {
-                setting.value.default_sort.value = "name";
-            }
-            return setting;
-        } catch (err) {
-            throw err;
         }
-    })(),
+    } else if (isValidSettingValue(defNode, userNode.value)) {
+        defNode.value = userNode.value;
+    }
+    return defNode;
+}
+
+/**
+ * 讀取 setting.json 並與預設設定合併；合併結果與檔案不同時才寫回。
+ * 檔案無法解析時另存為 setting.json.broken，改用預設設定。
+ * @returns {object} 合併後的設定
+ */
+function loadSetting() {
+    const defaultSetting = JSON.parse(fs.readFileSync(default_setting_path).toString());
+    let userSetting;
+    try {
+        userSetting = JSON.parse(fs.readFileSync(setting_path).toString());
+    } catch (err) {
+        console.error("讀取設定檔失敗，改用預設設定:", err);
+        try {
+            fs.renameSync(setting_path, setting_path + ".broken");
+            fs.writeFileSync(setting_path, JSON.stringify(defaultSetting, null, 4));
+            settingFileBroken = true;
+        } catch (renameErr) {
+            console.error("備份損壞的設定檔失敗:", renameErr);
+        }
+        return defaultSetting;
+    }
+
+    const merged = mergeSetting(defaultSetting, userSetting);
+    if (JSON.stringify(merged) !== JSON.stringify(userSetting)) {
+        fs.writeFileSync(setting_path, JSON.stringify(merged, null, 4));
+    }
+    return merged;
+}
+
+let appState = {
+    setting: loadSetting(),
     get definition_db() {
         if (!this._definition_db) {
             this._definition_db = loadDefinition(this.setting);

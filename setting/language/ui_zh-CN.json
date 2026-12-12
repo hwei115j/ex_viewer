@@ -105,5 +105,6 @@
 	"Rematch": "重新匹配",
 	"Warning": "警告",
 	"OK": "确定",
-	"Cannot find ex.db database file. Please place ex.db in the setting folder and restart.": "找不到 ex.db 数据库文件，请将 ex.db 放置于 setting 文件夹后重新启动。"
+	"Cannot find ex.db database file. Please place ex.db in the setting folder and restart.": "找不到 ex.db 数据库文件，请将 ex.db 放置于 setting 文件夹后重新启动。",
+	"Failed to read setting.json. Default settings are used, and the original file was saved as setting.json.broken.": "设置文件 setting.json 读取失败，已改用默认设置。原文件已另存为 setting.json.broken。"
 }
