@@ -187,10 +187,10 @@ function isValidSettingValue(defItem, value) {
         case "enum":
             return defItem.options.includes(value);
         case "key":
-            // 每個快捷鍵為單一按鍵碼，或最多兩鍵的組合；空陣列代表使用者清空了快捷鍵
+            // 每個快捷鍵為單一按鍵碼，或兩鍵的組合；空陣列代表使用者清空了快捷鍵
             return Array.isArray(value) && value.every(k =>
                 Number.isInteger(k) ||
-                (Array.isArray(k) && k.length >= 1 && k.length <= 2 && k.every(Number.isInteger)));
+                (Array.isArray(k) && k.length === 2 && k.every(Number.isInteger)));
         default:
             return typeof value === typeof defItem.value;
     }
@@ -232,7 +232,8 @@ function loadSetting() {
     const base = structuredClone(defaultSetting);
     let userSetting;
     try {
-        userSetting = JSON.parse(fs.readFileSync(setting_path).toString());
+        // 去掉部分編輯器存檔時加上的 UTF-8 BOM，避免被當成損壞
+        userSetting = JSON.parse(fs.readFileSync(setting_path).toString().replace(/^\uFEFF/, ""));
     } catch (err) {
         console.error("讀取設定檔失敗，改用預設設定:", err);
         try {
@@ -247,7 +248,12 @@ function loadSetting() {
 
     const merged = mergeSetting(base, userSetting);
     if (JSON.stringify(merged) !== JSON.stringify(userSetting)) {
-        fs.writeFileSync(setting_path, JSON.stringify(merged, null, 4));
+        try {
+            fs.writeFileSync(setting_path, JSON.stringify(merged, null, 4));
+        } catch (err) {
+            // 寫回失敗（例如檔案唯讀）不影響啟動，沿用記憶體中的設定
+            console.error("寫回設定檔失敗:", err);
+        }
     }
     return merged;
 }
