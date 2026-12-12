@@ -170,6 +170,9 @@ if (!fs.existsSync(setting_path)) {
     fs.copyFileSync(default_setting_path, setting_path);
 }
 
+// 預設設定：作為合併基底，並提供設定頁「恢復預設」比對使用（不可直接修改）
+const defaultSetting = JSON.parse(fs.readFileSync(default_setting_path).toString());
+
 // setting.json 解析失敗並已另存為 .broken 時設為 true，待主視窗建立後提示使用者
 let settingFileBroken = false;
 
@@ -226,7 +229,7 @@ function mergeSetting(defNode, userNode, isRoot = true) {
  * @returns {object} 合併後的設定
  */
 function loadSetting() {
-    const defaultSetting = JSON.parse(fs.readFileSync(default_setting_path).toString());
+    const base = structuredClone(defaultSetting);
     let userSetting;
     try {
         userSetting = JSON.parse(fs.readFileSync(setting_path).toString());
@@ -234,15 +237,15 @@ function loadSetting() {
         console.error("讀取設定檔失敗，改用預設設定:", err);
         try {
             fs.renameSync(setting_path, setting_path + ".broken");
-            fs.writeFileSync(setting_path, JSON.stringify(defaultSetting, null, 4));
+            fs.writeFileSync(setting_path, JSON.stringify(base, null, 4));
             settingFileBroken = true;
         } catch (renameErr) {
             console.error("備份損壞的設定檔失敗:", renameErr);
         }
-        return defaultSetting;
+        return base;
     }
 
-    const merged = mergeSetting(defaultSetting, userSetting);
+    const merged = mergeSetting(base, userSetting);
     if (JSON.stringify(merged) !== JSON.stringify(userSetting)) {
         fs.writeFileSync(setting_path, JSON.stringify(merged, null, 4));
     }
@@ -882,6 +885,7 @@ ipcMain.on('get-pageStatus', (event, arg) => {
         viewHotkeys: appState.setting.value.keyboard_setting.value.view.value,
         historyList: sortHistoryList(appState.historyList),
         setting: appState.setting,
+        defaultSetting: defaultSetting,
         category: tab.category,
         appVersion: appVersion,
     });
