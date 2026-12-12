@@ -871,6 +871,7 @@ ipcMain.on('put-homeStatus', (event, arg) => {
     if (typeof arg.book_id === "number") {
         tab.book_id = arg.book_id;
     }
+    tab.img_id = 0;
     console.log(arg.book_id);
     event.reply('put-homeStatus-reply');
 });

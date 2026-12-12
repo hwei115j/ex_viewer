@@ -14,6 +14,7 @@ let globalHotkeys;
 let homeHotkeys;
 let historyList;
 let definition;
+let setting;
 let appVersion;
 let currentSort;
 
@@ -636,7 +637,9 @@ ipcRenderer.on('put-historyList-reply', (event, list) => {
 
 ipcRenderer.on('historyList-updated', (event, list) => {
     historyList = list;
-    updateHistoryList();
+    if (setting && document.getElementById('historyList')) {
+        updateHistoryList();
+    }
 });
 
 ipcRenderer.send('get-pageStatus');
