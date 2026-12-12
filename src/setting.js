@@ -181,6 +181,7 @@ function refreshRematch() {
 // ---------- 搜尋與側欄 ----------
 
 function applyFilter() {
+    if (!setting) return; // 設定資料尚未載入
     const term = search.value.trim().toLowerCase();
     document.getElementById("searchClear").hidden = !term;
     content.querySelectorAll("[data-row]").forEach(r => { r.hidden = !!term && !r.dataset.search.includes(term); });
@@ -257,12 +258,14 @@ function applyZoom() {
 function save() {
     if (saving || !dirtyIds().length) return;
     saving = true;
-    const langChanged = !same((nodeAt(setting, "general.ui_language") || {}).value, (nodeAt(savedSetting, "general.ui_language") || {}).value);
-    ipcRenderer.send("put-settingStatus", { setting: clone(setting) });
+    const sent = clone(setting);
+    const langChanged = !same((nodeAt(sent, "general.ui_language") || {}).value, (nodeAt(savedSetting, "general.ui_language") || {}).value);
+    ipcRenderer.send("put-settingStatus", { setting: sent });
     ipcRenderer.once("put-settingStatus-reply", () => {
         saving = false;
         if (langChanged) return window.location.reload(); // 重新載入以套用新的介面語言
-        savedSetting = clone(setting);
+        savedSetting = sent; // 以實際送出的內容為準，儲存期間的新修改仍算未儲存
+        rowMsg = {};
         applyZoom();
         render();
         toast(getTranslation("Settings saved"));
@@ -319,6 +322,7 @@ savebar.addEventListener("click", e => {
     const act = btn.dataset.act;
     if (act === "save") save();
     else if (act === "discard") {
+        if (saving) return;
         setting = clone(savedSetting);
         rowMsg = {};
         render();

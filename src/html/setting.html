@@ -32,6 +32,7 @@
         }
 
         * { box-sizing: border-box; }
+        [hidden] { display: none !important; } /* .row/.krow 有設定 display，需強制隱藏 */
         html { scroll-behavior: smooth; }
         body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--font); }
         button, input, select { font: inherit; color: inherit; }
