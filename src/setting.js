@@ -335,9 +335,8 @@ saveBtn.addEventListener("click", () => {
 
     console.log(zoom, home_max, page_max, cache);
     ipcRenderer.send('put-settingStatus', { setting: newJson });
-    ipcRenderer.on('put-settingStatus-reply', (event) => {
-        ipcRenderer.send('put-search', { str: "", category: null});
-        window.location.href = "home.html"
+    ipcRenderer.once('put-settingStatus-reply', () => {
+        window.location.href = "home.html";
     });
 });
 document.getElementById("GoBackBtn").addEventListener("click", () => {

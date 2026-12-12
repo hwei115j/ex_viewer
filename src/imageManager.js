@@ -77,75 +77,69 @@ class ImageManager {
     }
 
     /**
-     * 獲取書本資訊 (檔案列表, 路徑列表, 頁數)
-     * @param {number} index 書本在 group 中的索引
+     * 依書本路徑獲取書本資訊 (檔案列表, 路徑列表, 頁數)
+     * @param {string} bookPath 書本的絕對路徑
      * @returns {Promise<{ names: string[], filePaths: string[], length: number } | null>}
      */
-    async getBookInfo(index) {
+    async getBookInfoByPath(bookPath) {
         try {
-            // 檢查索引是否在 group 範圍內
-            if (index < 0 || index >= this.group.length) {
-                console.error(`[getBookInfo] 無效的索引: ${index}`);
+            if (!bookPath) {
+                console.error(`[getBookInfoByPath] 無效的路徑: ${bookPath}`);
                 return null;
             }
-            const bookPath = this.group[index].local_path;
-            // 調用內部函數獲取或加載書本資訊
             return await this._loadBookInfo(bookPath);
         } catch (error) {
-            console.error(`[getBookInfo] 處理索引 ${index} 時發生錯誤:`, error);
+            console.error(`[getBookInfoByPath] 處理路徑 ${bookPath} 時發生錯誤:`, error);
             return null;
         }
     }
 
     /**
-     * 獲取單一圖片的路徑
-     * @param {number} index 書本在 group 中的索引
+     * 依書本路徑獲取單一圖片的路徑
+     * @param {string} bookPath 書本的絕對路徑
      * @param {number} page 頁碼
      * @returns {Promise<{ type: string, path: string } | null>}
      */
-    async getImagePath(index, page) {
+    async getImagePathByPath(bookPath, page) {
         try {
-            if (index < 0 || index >= this.group.length) {
-                console.error(`[getImagePath] 無效的索引: ${index}`);
+            if (!bookPath) {
+                console.error(`[getImagePathByPath] 無效的路徑: ${bookPath}`);
                 return null;
             }
-            const bookPath = this.group[index].local_path;
             // 確保書本資訊已載入快取
             const bookInfo = await this._loadBookInfo(bookPath);
 
             if (!bookInfo) {
-                console.error(`[getImagePath] 無法載入書本資訊，路徑: ${bookPath}`);
+                console.error(`[getImagePathByPath] 無法載入書本資訊，路徑: ${bookPath}`);
                 return null;
             }
 
             // 檢查頁碼是否有效
             if (page < 0 || page >= bookInfo.length) {
-                console.error(`[getImagePath] 無效的頁碼: ${page} (總頁數: ${bookInfo.length}), 路徑: ${bookPath}`);
+                console.error(`[getImagePathByPath] 無效的頁碼: ${page} (總頁數: ${bookInfo.length}), 路徑: ${bookPath}`);
                 return null;
             }
 
             // 從快取的 filePaths 中獲取路徑
             const filePath = bookInfo.filePaths[page];
-            // 返回結構化數據
             return { type: 'file', path: filePath };
         } catch (error) {
-            console.error(`[getImagePath] 處理索引 ${index}, 頁碼 ${page} 時發生錯誤:`, error);
+            console.error(`[getImagePathByPath] 處理路徑 ${bookPath}, 頁碼 ${page} 時發生錯誤:`, error);
             return null;
         }
     }
 
     /**
-     * 獲取封面圖片路徑
-     * @param {number} index 書本在 group 中的索引
+     * 依書本路徑獲取封面圖片路徑
+     * @param {string} bookPath 書本的絕對路徑
      * @returns {Promise<{ type: string, path: string } | null>}
      */
-    async getFirstImagePath(index) {
+    async getFirstImagePathByPath(bookPath) {
         try {
-            if (index < 0 || index >= this.group.length) {
-                console.error(`[getFirstImagePath] 無效的索引: ${index}`);
+            if (!bookPath) {
+                console.error(`[getFirstImagePathByPath] 無效的路徑: ${bookPath}`);
                 return null;
             }
-            const bookPath = this.group[index].local_path;
 
             // 1. 檢查第一層快取 (封面路徑快取)
             if (this.firstImagePathCache.has(bookPath)) {
@@ -161,13 +155,53 @@ class ImageManager {
                 this.firstImagePathCache.set(bookPath, firstImagePath);
                 return { type: 'file', path: firstImagePath };
             } else {
-                console.warn(`[getFirstImagePath] 書本不包含圖片或載入失敗: ${bookPath}`);
+                console.warn(`[getFirstImagePathByPath] 書本不包含圖片或載入失敗: ${bookPath}`);
                 return null;
             }
         } catch (error) {
-            console.error(`[getFirstImagePath] 處理索引 ${index} 時發生錯誤:`, error);
+            console.error(`[getFirstImagePathByPath] 處理路徑 ${bookPath} 時發生錯誤:`, error);
             return null;
         }
+    }
+
+    /**
+     * 獲取書本資訊 (檔案列表, 路徑列表, 頁數)
+     * @param {number} index 書本在 group 中的索引
+     * @returns {Promise<{ names: string[], filePaths: string[], length: number } | null>}
+     */
+    async getBookInfo(index) {
+        if (index < 0 || index >= this.group.length) {
+            console.error(`[getBookInfo] 無效的索引: ${index}`);
+            return null;
+        }
+        return await this.getBookInfoByPath(this.group[index].local_path);
+    }
+
+    /**
+     * 獲取單一圖片的路徑
+     * @param {number} index 書本在 group 中的索引
+     * @param {number} page 頁碼
+     * @returns {Promise<{ type: string, path: string } | null>}
+     */
+    async getImagePath(index, page) {
+        if (index < 0 || index >= this.group.length) {
+            console.error(`[getImagePath] 無效的索引: ${index}`);
+            return null;
+        }
+        return await this.getImagePathByPath(this.group[index].local_path, page);
+    }
+
+    /**
+     * 獲取封面圖片路徑
+     * @param {number} index 書本在 group 中的索引
+     * @returns {Promise<{ type: string, path: string } | null>}
+     */
+    async getFirstImagePath(index) {
+        if (index < 0 || index >= this.group.length) {
+            console.error(`[getFirstImagePath] 無效的索引: ${index}`);
+            return null;
+        }
+        return await this.getFirstImagePathByPath(this.group[index].local_path);
     }
 
     /**
@@ -360,9 +394,7 @@ class ImageManager {
     setGroup(group) {
         console.log(`[setGroup] 設置新的 group，數量: ${group ? group.length : 0}`);
         this.group = Array.isArray(group) ? group : []; // 確保是陣列
-        // 清空所有相關快取，因為索引和路徑的對應關係可能改變
-        this.clearCache();
-        console.log('[setGroup] 已更新 group 並清除所有快取');
+        // 快取以 bookPath 為 key，切換清單不需清除快取，方便多分頁共用
         return true;
     }
 

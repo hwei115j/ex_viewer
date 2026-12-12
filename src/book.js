@@ -50,6 +50,17 @@ function searchLocally(query) {
     ipcRenderer.send("put-search", { str: query, category: null, recordHistory: true });
 }
 
+function searchLocallyInNewTab(query) {
+    if (!query || !query.trim()) return;
+    ipcRenderer.invoke("tab:create", {
+        page: "home.html",
+        searchStr: query,
+        category: null,
+        recordHistory: true,
+        activate: false
+    });
+}
+
 async function searchWeb(query, tagCount = 0) {
     if (!query) return;
 
@@ -325,9 +336,20 @@ function createInformation() {
         gmid.getElementById
         //console.log(gmid.getElementsByClassName("gt"));
         //console.log(gmid.getElementById("tagmenu_act-a"));
-        gmid.querySelector("#tagmenu_act_a").onclick = () => {
+        const localSearchLink = gmid.querySelector("#tagmenu_act_a");
+        localSearchLink.onclick = (event) => {
+            event.preventDefault();
             searchLocally(search_str.join(" "));
         };
+        localSearchLink.addEventListener("mousedown", (event) => {
+            if (event.button === 1) event.preventDefault();
+        });
+        localSearchLink.addEventListener("auxclick", (event) => {
+            if (event.button === 1) {
+                event.preventDefault();
+                searchLocallyInNewTab(search_str.join(" "));
+            }
+        });
         gmid.querySelector("#tagmenu_web_a").onclick = async (event) => {
             event.preventDefault();
             await searchWeb(search_str.join(" "), search_str.length);
@@ -558,10 +580,17 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
     } else if (command === 'searchLocal') {
         const query = text.trim();
         if (query) searchLocally(query);
+    } else if (command === 'searchLocalNewTab') {
+        const query = text.trim();
+        if (query) searchLocallyInNewTab(query);
     } else if (command === 'searchWeb') {
         const query = text.trim();
         if (query) searchWeb(query);
     } else if (command === 'previousPage') {
+        if (typeof book_id !== "number") {
+            window.location.href = "home.html";
+            return;
+        }
         ipcRenderer.send('put-bookStatus', { img_id: 0, book_id: book_id });
         ipcRenderer.once('put-bookStatus-reply', (e) => {
             console.log("back");

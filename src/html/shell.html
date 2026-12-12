@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="utf-8">
+    <title>ex_viewer</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #282a30;
+            color: #f1f1f1;
+            font: 14px Arial, "Microsoft JhengHei", sans-serif;
+            user-select: none;
+        }
+
+        .tab-bar {
+            display: flex;
+            align-items: flex-end;
+            height: var(--tab-bar-height, 44px);
+            padding: 0 8px;
+            background: #26282e;
+            border-bottom: 1px solid #1c1e22;
+        }
+
+        .tab-bar.hidden {
+            display: none;
+        }
+
+        .tab-list {
+            display: flex;
+            align-items: flex-end;
+            gap: var(--tab-gap, 3px);
+            flex: 0 1 auto;
+            min-width: 0;
+            height: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scrollbar-width: none;
+        }
+
+        .tab-list::-webkit-scrollbar {
+            display: none;
+        }
+
+        .tab-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex: 0 0 var(--tab-width, 160px);
+            width: var(--tab-width, 160px);
+            height: calc(var(--tab-bar-height, 44px) - 8px);
+            padding: 0 8px 0 12px;
+            border: 1px solid transparent;
+            border-bottom: 0;
+            border-radius: 7px 7px 0 0;
+            background: #2f3239;
+            color: #b7bbc3;
+            cursor: pointer;
+            transition: background 0.12s ease, color 0.12s ease;
+        }
+
+        .tab-item:hover {
+            background: #3a3e46;
+            color: #f1f1f1;
+        }
+
+        .tab-item.active {
+            background: #34353b;
+            border-color: #50545c;
+            color: #ffffff;
+            font-weight: bold;
+        }
+
+        .tab-title {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .tab-close {
+            display: grid;
+            place-items: center;
+            flex: none;
+            width: 22px;
+            height: 22px;
+            padding: 0;
+            border: 0;
+            border-radius: 4px;
+            background: transparent;
+            color: #9ea3ac;
+            font-size: 15px;
+            line-height: 1;
+            cursor: pointer;
+        }
+
+        .tab-close:hover {
+            background: #535861;
+            color: #ffffff;
+        }
+
+        .tab-nav {
+            display: grid;
+            place-items: center;
+            flex: none;
+            width: 32px;
+            height: 32px;
+            margin: 0 6px 5px 0;
+            padding: 0;
+            border: 0;
+            border-radius: 6px;
+            background: transparent;
+            color: #c7cbd1;
+            line-height: 1;
+            cursor: pointer;
+        }
+
+        .tab-nav:disabled {
+            opacity: 0.35;
+            cursor: default;
+        }
+
+        .tab-nav:not(:disabled):hover {
+            background: #3a3e46;
+            color: #ffffff;
+        }
+
+        .tab-scroll {
+            display: grid;
+            place-items: center;
+            flex: none;
+            width: 26px;
+            height: 32px;
+            margin: 0 2px 5px;
+            padding: 0;
+            border: 0;
+            border-radius: 6px;
+            background: transparent;
+            color: #c7cbd1;
+            font-size: 18px;
+            line-height: 1;
+            cursor: pointer;
+        }
+
+        .tab-scroll.hidden {
+            display: none;
+        }
+
+        .tab-scroll:disabled {
+            opacity: 0.35;
+            cursor: default;
+        }
+
+        .tab-scroll:not(:disabled):hover {
+            background: #3a3e46;
+            color: #ffffff;
+        }
+
+        .tab-add {
+            display: grid;
+            place-items: center;
+            flex: none;
+            width: 32px;
+            height: 32px;
+            margin: 0 0 5px 4px;
+            padding: 0;
+            border: 1px solid transparent;
+            border-radius: 6px;
+            background: transparent;
+            color: #c7cbd1;
+            font-size: 20px;
+            line-height: 1;
+            cursor: pointer;
+        }
+
+        .tab-add:hover {
+            background: #3a3e46;
+            color: #ffffff;
+        }
+
+        .tab-item:focus-visible,
+        .tab-close:focus-visible,
+        .tab-nav:focus-visible,
+        .tab-scroll:focus-visible,
+        .tab-add:focus-visible {
+            outline: 2px solid #65afd0;
+            outline-offset: -2px;
+        }
+    </style>
+</head>
+<body>
+    <header id="tabBar" class="tab-bar" role="tablist" aria-label="Tabs">
+        <button type="button" id="backBtn" class="tab-nav" title="Backspace" aria-label="Previous page" disabled>
+            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M8 3.5L3.5 8 8 12.5M4 8h8.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+        </button>
+        <button type="button" id="scrollLeftBtn" class="tab-scroll hidden" aria-label="Scroll tabs left">‹</button>
+        <div id="tabList" class="tab-list"></div>
+        <button type="button" id="scrollRightBtn" class="tab-scroll hidden" aria-label="Scroll tabs right">›</button>
+        <button type="button" id="newTabBtn" class="tab-add" title="Ctrl+T" aria-label="New Tab">+</button>
+    </header>
+    <script src="../shell.js"></script>
+</body>
+</html>
