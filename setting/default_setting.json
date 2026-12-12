@@ -2,12 +2,182 @@
     "text": "Settings",
     "type": "list",
     "value": {
+        "general": {
+            "text": "General",
+            "type": "list",
+            "value": {
+                "ui_language": {
+                    "text": "UI Language",
+                    "desc": "Language used for menus, buttons and messages.",
+                    "type": "enum",
+                    "options": [
+                        "臺灣正體",
+                        "簡体中文",
+                        "English"
+                    ],
+                    "value": "臺灣正體"
+                },
+                "default_sort": {
+                    "text": "Default Sort on Startup",
+                    "desc": "Sort order of the home page when the app starts or a new tab opens.",
+                    "type": "enum",
+                    "options": [
+                        "name",
+                        "random",
+                        "chronology"
+                    ],
+                    "labels": {
+                        "name": "Name",
+                        "random": "Random",
+                        "chronology": "Sort by Date (Newest First)"
+                    },
+                    "value": "name"
+                },
+                "web_search_site": {
+                    "text": "Web Search Site",
+                    "desc": "Site opened when searching for a work on the web.",
+                    "type": "enum",
+                    "options": [
+                        "e-hentai.org",
+                        "exhentai.org"
+                    ],
+                    "value": "e-hentai.org"
+                },
+                "tag_translate": {
+                    "text": "Enable Tag Translation",
+                    "desc": "Show tags translated into the interface language.",
+                    "type": "bool",
+                    "value": true
+                }
+            }
+        },
+        "display": {
+            "text": "Display & Reading",
+            "type": "list",
+            "value": {
+                "zoom": {
+                    "text": "Page Zoom Level",
+                    "desc": "Zoom level of the whole interface, in percent.",
+                    "type": "enum",
+                    "options": [
+                        10,
+                        20,
+                        30,
+                        40,
+                        50,
+                        60,
+                        70,
+                        80,
+                        90,
+                        100,
+                        110,
+                        120,
+                        130,
+                        140,
+                        150,
+                        160,
+                        170,
+                        180,
+                        190,
+                        200
+                    ],
+                    "value": 100
+                },
+                "home_max": {
+                    "text": "Max Items on Home Page",
+                    "desc": "Maximum number of works shown per page on the home page.",
+                    "type": "enum",
+                    "options": [
+                        10,
+                        20,
+                        30,
+                        40,
+                        50,
+                        60,
+                        70,
+                        80,
+                        90,
+                        100,
+                        110,
+                        120,
+                        130,
+                        140,
+                        150,
+                        160,
+                        170,
+                        180,
+                        190,
+                        200
+                    ],
+                    "value": 50
+                },
+                "page_max": {
+                    "text": "Max Items on Book Page",
+                    "desc": "Maximum number of thumbnails shown per page when a book is open.",
+                    "type": "enum",
+                    "options": [
+                        10,
+                        20,
+                        30,
+                        40,
+                        50,
+                        60,
+                        70,
+                        80,
+                        90,
+                        100,
+                        110,
+                        120,
+                        130,
+                        140,
+                        150,
+                        160,
+                        170,
+                        180,
+                        190,
+                        200
+                    ],
+                    "value": 50
+                },
+                "image_width": {
+                    "text": "Image Width (% of Screen)",
+                    "desc": "Width of images in full page view, as a percentage of the screen.",
+                    "type": "enum",
+                    "options": [
+                        10,
+                        20,
+                        30,
+                        40,
+                        50,
+                        60,
+                        70,
+                        80,
+                        90,
+                        100
+                    ],
+                    "value": 80
+                },
+                "full_page": {
+                    "text": "Enable Full Page View",
+                    "desc": "Read a book by scrolling continuously instead of turning pages one image at a time.",
+                    "type": "bool",
+                    "value": false
+                },
+                "hide_same_stem_images": {
+                    "text": "Hide Same-Name Images (Ignore Extension)",
+                    "desc": "When images share a name but differ in extension (e.g. 01.jpg and 01.webp), show only one.",
+                    "type": "bool",
+                    "value": false
+                }
+            }
+        },
         "keyboard_setting": {
-            "text": "Keyboard Settings",
+            "text": "Keyboard Shortcuts",
             "type": "list",
             "value": {
                 "global": {
-                    "text": "Global Settings",
+                    "text": "Global",
+                    "desc": "Works on every page.",
                     "type": "list",
                     "value": {
                         "full_screen": {
@@ -58,7 +228,8 @@
                     }
                 },
                 "home": {
-                    "text": "Home Settings",
+                    "text": "Home",
+                    "desc": "Works on the home page.",
                     "type": "list",
                     "value": {
                         "prev": {
@@ -116,7 +287,8 @@
                     }
                 },
                 "book": {
-                    "text": "Book Settings",
+                    "text": "Book",
+                    "desc": "Works on the book page.",
                     "type": "list",
                     "value": {
                         "prev": {
@@ -203,7 +375,8 @@
                     }
                 },
                 "view": {
-                    "text": "View Settings",
+                    "text": "Image Viewer",
+                    "desc": "Works while viewing images. Move actions only apply when the image is zoomed in.",
                     "type": "list",
                     "value": {
                         "full_screen": {
@@ -253,6 +426,7 @@
                         },
                         "prev_book": {
                             "text": "Previous Book",
+                            "type": "key",
                             "value": [
                                 [
                                     17,
@@ -273,7 +447,7 @@
                             ]
                         },
                         "prev": {
-                            "text": "Previous Page (View only)",
+                            "text": "Previous Page",
                             "type": "key",
                             "value": [
                                 37,
@@ -281,7 +455,7 @@
                             ]
                         },
                         "next": {
-                            "text": "Next Page (View only)",
+                            "text": "Next Page",
                             "type": "key",
                             "value": [
                                 39,
@@ -289,14 +463,14 @@
                             ]
                         },
                         "home": {
-                            "text": "First Page (View only)",
+                            "text": "First Page",
                             "type": "key",
                             "value": [
                                 36
                             ]
                         },
                         "end": {
-                            "text": "Last Page (View only)",
+                            "text": "Last Page",
                             "type": "key",
                             "value": [
                                 35
@@ -358,184 +532,45 @@
                 }
             }
         },
-        "debug": {
-            "text": "Enable Developer Tools",
-            "type": "bool",
-            "value": false
-        },
-        "tag_translate": {
-            "text": "Enable Tag Translation",
-            "type": "bool",
-            "value": true
-        },
-        "hide_same_stem_images": {
-            "text": "Hide Same-Name Images (Ignore Extension)",
-            "type": "bool",
-            "value": false
-        },
-        "full_page": {
-            "text": "Enable Full Page View",
-            "type": "bool",
-            "value": false
-        },
-        "ui_language": {
-            "text": "UI Language",
-            "type": "enum",
-            "options": [
-                "臺灣正體",
-                "簡体中文",
-                "English"
-            ],
-            "value": "臺灣正體"
-        },
-        "web_search_site": {
-            "text": "Web Search Site",
-            "type": "enum",
-            "options": [
-                "e-hentai.org",
-                "exhentai.org"
-            ],
-            "value": "e-hentai.org"
-        },
-        "default_sort": {
-            "text": "Default Sort on Startup",
-            "type": "enum",
-            "options": [
-                "name",
-                "random",
-                "chronology"
-            ],
-            "labels": {
-                "name": "Name",
-                "random": "Random",
-                "chronology": "Sort by Date (Newest First)"
-            },
-            "value": "name"
-        },
-        "zoom": {
-            "text": "Page Zoom Level",
-            "type": "enum",
-            "options": [
-                10,
-                20,
-                30,
-                40,
-                50,
-                60,
-                70,
-                80,
-                90,
-                100,
-                110,
-                120,
-                130,
-                140,
-                150,
-                160,
-                170,
-                180,
-                190,
-                200
-            ],
-            "value": 100
-        },
-        "home_max": {
-            "text": "Max Items on Home Page",
-            "type": "enum",
-            "options": [
-                10,
-                20,
-                30,
-                40,
-                50,
-                60,
-                70,
-                80,
-                90,
-                100,
-                110,
-                120,
-                130,
-                140,
-                150,
-                160,
-                170,
-                180,
-                190,
-                200
-            ],
-            "value": 50
-        },
-        "page_max": {
-            "text": "Max Items on Book Page",
-            "type": "enum",
-            "options": [
-                10,
-                20,
-                30,
-                40,
-                50,
-                60,
-                70,
-                80,
-                90,
-                100,
-                110,
-                120,
-                130,
-                140,
-                150,
-                160,
-                170,
-                180,
-                190,
-                200
-            ],
-            "value": 50
-        },
-        "cache": {
-            "text": "Cache Size",
-            "type": "enum",
-            "options": [
-                10,
-                20,
-                30,
-                40,
-                50,
-                60,
-                70,
-                80,
-                90,
-                100,
-                110,
-                120,
-                130,
-                140,
-                150,
-                160,
-                170,
-                180,
-                190,
-                200
-            ],
-            "value": 10
-        },
-        "image_width": {
-            "text": "Image Width (% of Screen)",
-            "type": "enum",
-            "options": [
-                10,
-                20,
-                30,
-                40,
-                50,
-                60,
-                70,
-                80,
-                90,
-                100
-            ],
-            "value": 80
+        "advanced": {
+            "text": "Advanced",
+            "type": "list",
+            "value": {
+                "cache": {
+                    "text": "Cache Size",
+                    "desc": "Number of images preloaded and kept in memory while viewing. Higher values are smoother but use more memory.",
+                    "type": "enum",
+                    "options": [
+                        10,
+                        20,
+                        30,
+                        40,
+                        50,
+                        60,
+                        70,
+                        80,
+                        90,
+                        100,
+                        110,
+                        120,
+                        130,
+                        140,
+                        150,
+                        160,
+                        170,
+                        180,
+                        190,
+                        200
+                    ],
+                    "value": 10
+                },
+                "debug": {
+                    "text": "Enable Developer Tools",
+                    "desc": "Open the developer tools on startup, for debugging.",
+                    "type": "bool",
+                    "value": false
+                }
+            }
         }
     }
 }

@@ -47,7 +47,7 @@ let imageManagerInstance = new imageManager();
  */
 function loadUiLanguage(settingObj) {
     const langMap = { '臺灣正體': 'zh-TW', '簡体中文': 'zh-CN' , 'English': 'en-US'};
-    const raw = settingObj.value.ui_language ? settingObj.value.ui_language.value : '臺灣正體';
+    const raw = settingObj.value.general.value.ui_language ? settingObj.value.general.value.ui_language.value : '臺灣正體';
     const lang = langMap[raw] || 'zh-TW';
     const filePath = join(language_dir, `ui_${lang}.json`);
 
@@ -65,7 +65,7 @@ function loadUiLanguage(settingObj) {
  */
 function loadDefinition(settingObj) {
     const langMap = { '臺灣正體': 'zh-TW', '簡体中文': 'zh-CN' , 'English': 'en-US'};
-    const raw = settingObj.value.ui_language ? settingObj.value.ui_language.value : '臺灣正體';
+    const raw = settingObj.value.general.value.ui_language ? settingObj.value.general.value.ui_language.value : '臺灣正體';
     const lang = langMap[raw] || 'zh-TW';
     const filePath = join(language_dir, `definition_${lang}.json`);
     try {
@@ -106,6 +106,18 @@ function createWindow() {
         });
         app.quit();
         return;
+    }
+
+    if (settingFileBroken) {
+        settingFileBroken = false;
+        dialog.showMessageBoxSync(mainWindow, {
+            type: 'warning',
+            buttons: [getTranslation('OK')],
+            defaultId: 0,
+            noLink: true,
+            title: getTranslation('Warning'),
+            message: getTranslation('Failed to read setting.json. Default settings are used, and the original file was saved as setting.json.broken.')
+        });
     }
 
     mainWindow.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -158,26 +170,96 @@ if (!fs.existsSync(setting_path)) {
     fs.copyFileSync(default_setting_path, setting_path);
 }
 
-let appState = {
-    setting: (() => {
-        try {
-            const setting = JSON.parse(fs.readFileSync(setting_path).toString());
-            if (!setting.value.web_search_site) {
-                setting.value.web_search_site = JSON.parse(fs.readFileSync(default_setting_path).toString()).value.web_search_site;
+// 預設設定：作為合併基底，並提供設定頁「恢復預設」比對使用（不可直接修改）
+const defaultSetting = JSON.parse(fs.readFileSync(default_setting_path).toString());
+
+// setting.json 解析失敗並已另存為 .broken 時設為 true，待主視窗建立後提示使用者
+let settingFileBroken = false;
+
+/**
+ * 檢查使用者設定中的值能否套用到對應的預設設定項
+ * @param {object} defItem - 預設設定中的設定項
+ * @param {*} value - 使用者設定中的值
+ * @returns {boolean}
+ */
+function isValidSettingValue(defItem, value) {
+    switch (defItem.type) {
+        case "enum":
+            return defItem.options.includes(value);
+        case "key":
+            // 每個快捷鍵為單一按鍵碼，或兩鍵的組合；空陣列代表使用者清空了快捷鍵
+            return Array.isArray(value) && value.every(k =>
+                Number.isInteger(k) ||
+                (Array.isArray(k) && k.length === 2 && k.every(Number.isInteger)));
+        default:
+            return typeof value === typeof defItem.value;
+    }
+}
+
+/**
+ * 以預設設定為基底，依路徑套用使用者設定中合法的值。
+ * 結構與 text/type/options 一律以預設設定為準，使用者設定只提供值。
+ * @param {object} defNode - 預設設定節點（會被直接修改）
+ * @param {object} userNode - 使用者設定中相同路徑的節點
+ * @param {boolean} [isRoot=true] - 是否為根節點
+ * @returns {object} 合併後的 defNode
+ */
+function mergeSetting(defNode, userNode, isRoot = true) {
+    if (!userNode || typeof userNode !== "object") return defNode;
+    if (defNode.type === "list") {
+        if (userNode.value && typeof userNode.value === "object") {
+            for (const key in defNode.value) {
+                let userChild = userNode.value[key];
+                // 舊版設定檔沒有分類 list，設定項直接放在根層：此時改從根層找同名設定項
+                if (isRoot && userChild === undefined && defNode.value[key].type === "list") {
+                    userChild = userNode;
+                }
+                mergeSetting(defNode.value[key], userChild, false);
             }
-            if (!setting.value.hide_same_stem_images) {
-                setting.value.hide_same_stem_images = JSON.parse(fs.readFileSync(default_setting_path).toString()).value.hide_same_stem_images;
-            }
-            if (!setting.value.default_sort) {
-                setting.value.default_sort = JSON.parse(fs.readFileSync(default_setting_path).toString()).value.default_sort;
-            } else if (!["name", "random", "chronology"].includes(setting.value.default_sort.value)) {
-                setting.value.default_sort.value = "name";
-            }
-            return setting;
-        } catch (err) {
-            throw err;
         }
-    })(),
+    } else if (isValidSettingValue(defNode, userNode.value)) {
+        defNode.value = userNode.value;
+    }
+    return defNode;
+}
+
+/**
+ * 讀取 setting.json 並與預設設定合併；合併結果與檔案不同時才寫回。
+ * 檔案無法解析時另存為 setting.json.broken，改用預設設定。
+ * @returns {object} 合併後的設定
+ */
+function loadSetting() {
+    const base = structuredClone(defaultSetting);
+    let userSetting;
+    try {
+        // 去掉部分編輯器存檔時加上的 UTF-8 BOM，避免被當成損壞
+        userSetting = JSON.parse(fs.readFileSync(setting_path).toString().replace(/^\uFEFF/, ""));
+    } catch (err) {
+        console.error("讀取設定檔失敗，改用預設設定:", err);
+        try {
+            fs.renameSync(setting_path, setting_path + ".broken");
+            fs.writeFileSync(setting_path, JSON.stringify(base, null, 4));
+            settingFileBroken = true;
+        } catch (renameErr) {
+            console.error("備份損壞的設定檔失敗:", renameErr);
+        }
+        return base;
+    }
+
+    const merged = mergeSetting(base, userSetting);
+    if (JSON.stringify(merged) !== JSON.stringify(userSetting)) {
+        try {
+            fs.writeFileSync(setting_path, JSON.stringify(merged, null, 4));
+        } catch (err) {
+            // 寫回失敗（例如檔案唯讀）不影響啟動，沿用記憶體中的設定
+            console.error("寫回設定檔失敗:", err);
+        }
+    }
+    return merged;
+}
+
+let appState = {
+    setting: loadSetting(),
     get definition_db() {
         if (!this._definition_db) {
             this._definition_db = loadDefinition(this.setting);
@@ -260,7 +342,7 @@ function createTabState(id) {
         home_scrollTop: 0,
         book_scrollTop: 0,
         search_str: "",
-        currentSort: appState.setting.value.default_sort.value,  // 追蹤當前排序模式: "name", "random", "chronology"
+        currentSort: appState.setting.value.general.value.default_sort.value,  // 追蹤當前排序模式: "name", "random", "chronology"
         category: [...defineCategory],
         group: [],
     };
@@ -412,7 +494,7 @@ function createTab(options = {}) {
         page = "home.html",
         searchStr = "",
         category = null,
-        sortMode = appState.setting.value.default_sort.value,
+        sortMode = appState.setting.value.general.value.default_sort.value,
         recordHistory = false,
         group = null,
         book_id = 0,
@@ -480,7 +562,7 @@ function createTab(options = {}) {
         }
     });
 
-    if (appState.setting.value.debug.value && tabs.length === 1) {
+    if (appState.setting.value.advanced.value.debug.value && tabs.length === 1) {
         view.webContents.openDevTools();
     }
 
@@ -549,7 +631,7 @@ function closeTab(tabId = activeTabId) {
         tab.search_str = "";
         tab.category = [...defineCategory];
         if (db) {
-            search(tab, "", tab.category, () => { }, appState.setting.value.default_sort.value);
+            search(tab, "", tab.category, () => { }, appState.setting.value.general.value.default_sort.value);
         } else {
             tab.group = [];
         }
@@ -610,7 +692,7 @@ function destroyAllTabs() {
     activeTabId = null;
 }
 
-imageManagerInstance.setHideSameStemImages(appState.setting.value.hide_same_stem_images.value);
+imageManagerInstance.setHideSameStemImages(appState.setting.value.display.value.hide_same_stem_images.value);
 
 function saveHistoryList() {
     // 同步寫入，避免連續搜尋時較舊的非同步寫入覆蓋新統計。
@@ -644,7 +726,7 @@ function sortGroup(tab, mode) {
     tab.currentSort = mode;
 }
 
-function search(tab, searchStr, category, func_cb, sortMode = appState.setting.value.default_sort.value) {
+function search(tab, searchStr, category, func_cb, sortMode = appState.setting.value.general.value.default_sort.value) {
     tab.book_id = 0;
 
     try {
@@ -775,7 +857,7 @@ ipcMain.handle('search:openWeb', async (event, query) => {
         return { error: 'Web searches support up to 5 tags and 200 characters.' };
     }
 
-    const site = appState.setting.value.web_search_site.value === 'exhentai.org' ? 'exhentai.org' : 'e-hentai.org';
+    const site = appState.setting.value.general.value.web_search_site.value === 'exhentai.org' ? 'exhentai.org' : 'e-hentai.org';
     const url = new URL(`https://${site}/`);
     url.searchParams.set('f_search', query);
     try {
@@ -793,8 +875,8 @@ ipcMain.on('get-pageStatus', (event, arg) => {
         tab.book_id = arg;
     }
     event.reply('get-pageStatus-reply', {
-        home_max: appState.setting.value.home_max.value,
-        page_max: appState.setting.value.page_max.value,
+        home_max: appState.setting.value.display.value.home_max.value,
+        page_max: appState.setting.value.display.value.page_max.value,
         book_id: tab.book_id,
         img_id: tab.img_id,
         dir: appState.dir,
@@ -809,6 +891,7 @@ ipcMain.on('get-pageStatus', (event, arg) => {
         viewHotkeys: appState.setting.value.keyboard_setting.value.view.value,
         historyList: sortHistoryList(appState.historyList),
         setting: appState.setting,
+        defaultSetting: defaultSetting,
         category: tab.category,
         appVersion: appVersion,
     });
@@ -844,9 +927,9 @@ ipcMain.on('rematch', (event) => {
 
 ipcMain.on('put-settingStatus', (event, arg) => {
     const hideSameStemChanged =
-        appState.setting.value.hide_same_stem_images.value !== arg.setting.value.hide_same_stem_images.value;
+        appState.setting.value.display.value.hide_same_stem_images.value !== arg.setting.value.display.value.hide_same_stem_images.value;
     appState.setting = arg.setting;
-    imageManagerInstance.setHideSameStemImages(appState.setting.value.hide_same_stem_images.value);
+    imageManagerInstance.setHideSameStemImages(appState.setting.value.display.value.hide_same_stem_images.value);
     //console.log(arg.setting);
     fs.writeFileSync(setting_path, JSON.stringify(appState.setting, null, 4));
     // 即時更新語言設定
@@ -915,7 +998,7 @@ ipcMain.on('get-book', (event, arg) => {
     const tab = getTabBySender(event.sender);
     if (!tab) return;
     let r = [];
-    let page_max = appState.setting.value.home_max.value;
+    let page_max = appState.setting.value.display.value.home_max.value;
     for (let i = 0; tab.group[arg + i] && i < page_max; i++) {
         r.push(tab.group[arg + i]);
     }
@@ -1297,7 +1380,7 @@ ipcMain.handle('tab:create', (event, arg = {}) => {
         page: arg.page || "home.html",
         searchStr: arg.searchStr || "",
         category: arg.category || null,
-        sortMode: arg.sortMode || appState.setting.value.default_sort.value,
+        sortMode: arg.sortMode || appState.setting.value.general.value.default_sort.value,
         recordHistory: Boolean(arg.recordHistory),
         book_id: typeof arg.book_id === "number" ? arg.book_id : 0,
         img_id: typeof arg.img_id === "number" ? arg.img_id : 0,

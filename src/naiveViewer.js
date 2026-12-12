@@ -551,7 +551,7 @@ ipcRenderer.on('get-pageStatus-reply', (event, data) => {
     uiLanguage = data.uiLanguage;
     globalHotkeys = data.globalHotkeys;
     viewHotkeys = data.viewHotkeys;
-    cacheValue = data.setting.value.cache.value;
+    cacheValue = data.setting.value.advanced.value.cache.value;
 
     
     imageCache.updateConfig(calcCacheConfig(cacheValue));
