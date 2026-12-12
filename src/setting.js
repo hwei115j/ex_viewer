@@ -328,10 +328,10 @@ let saveBtn = document.getElementById("saveBtn");
 saveBtn.addEventListener("click", () => {
     console.log("SAVE");
     let newJson = JSON.parse(JSON.stringify(setting));
-    let zoom = newJson.value.zoom.value;
-    let home_max = newJson.value.home_max.value;
-    let page_max = newJson.value.page_max.value;
-    let cache = newJson.value.cache.value;
+    let zoom = newJson.value.display.value.zoom.value;
+    let home_max = newJson.value.display.value.home_max.value;
+    let page_max = newJson.value.display.value.page_max.value;
+    let cache = newJson.value.advanced.value.cache.value;
 
     console.log(zoom, home_max, page_max, cache);
     ipcRenderer.send('put-settingStatus', { setting: newJson });
@@ -356,7 +356,7 @@ ipcRenderer.on('get-pageStatus-reply', (event, data) => {
 
     document.title = `ex_viewer v${appVersion}`;
 
-    webFrame.setZoomFactor(setting.value.zoom.value/100);
+    webFrame.setZoomFactor(setting.value.display.value.zoom.value/100);
     parse(setting);
 
     document.getElementById("GoBackBtn").textContent = getTranslation("Cancel");

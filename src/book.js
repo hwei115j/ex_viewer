@@ -209,7 +209,7 @@ function createFrom() {
             ipcRenderer.once('put-bookStatus-reply', (event, data) => {
                 console.log(gCount);
                 // 根據 full_page 設定決定使用哪種瀏覽模式
-                const useScrollViewer = setting && setting.value && setting.value.full_page && setting.value.full_page.value;
+                const useScrollViewer = setting && setting.value && setting.value.display.value.full_page && setting.value.display.value.full_page.value;
                 if (useScrollViewer) {
                     window.location.href = "scrollViewer.html";
                 } else {

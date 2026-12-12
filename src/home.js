@@ -71,7 +71,7 @@ function getTranslation(name) {
 
 function get_chinese_name(namespace, tag) {
     // 檢查標籤翻譯開關
-    if (setting && setting.value && setting.value.tag_translate && !setting.value.tag_translate.value) {
+    if (setting && setting.value && setting.value.general.value.tag_translate && !setting.value.general.value.tag_translate.value) {
         return tag;
     }
     if (Object.keys(definition).length == 0) {
@@ -116,7 +116,7 @@ const NAMESPACE_ABBR = {
 
 function translateHistoryText(text) {
     // 檢查標籤翻譯開關，關閉時直接返回原始文字
-    if (setting && setting.value && setting.value.tag_translate && !setting.value.tag_translate.value) {
+    if (setting && setting.value && setting.value.general.value.tag_translate && !setting.value.general.value.tag_translate.value) {
         return text;
     }
     
@@ -663,7 +663,7 @@ ipcRenderer.on('get-pageStatus-reply', (event, data) => {
 
     document.title = `ex_viewer v${appVersion}`;
 
-    webFrame.setZoomFactor(setting.value.zoom.value / 100);
+    webFrame.setZoomFactor(setting.value.display.value.zoom.value / 100);
     document.addEventListener('keydown', hotkeyHandle);
     
     window.addEventListener('contextmenu', (e) => {

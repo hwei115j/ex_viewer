@@ -465,8 +465,8 @@ ipcRenderer.on('get-pageStatus-reply', (event, data) => {
     viewHotkeys = data.viewHotkeys;
     
     // 讀取圖片寬度設定
-    if (data.setting && data.setting.value && data.setting.value.image_width) {
-        let width = data.setting.value.image_width.value;
+    if (data.setting && data.setting.value && data.setting.value.display.value.image_width) {
+        let width = data.setting.value.display.value.image_width.value;
         width = Math.max(1, Math.min(100, width));
         baseImageWidthPercent = width;
         imageWidthPercent = width;

@@ -2,6 +2,165 @@
     "text": "Settings",
     "type": "list",
     "value": {
+        "general": {
+            "text": "General",
+            "type": "list",
+            "value": {
+                "ui_language": {
+                    "text": "UI Language",
+                    "type": "enum",
+                    "options": [
+                        "臺灣正體",
+                        "簡体中文",
+                        "English"
+                    ],
+                    "value": "臺灣正體"
+                },
+                "default_sort": {
+                    "text": "Default Sort on Startup",
+                    "type": "enum",
+                    "options": [
+                        "name",
+                        "random",
+                        "chronology"
+                    ],
+                    "labels": {
+                        "name": "Name",
+                        "random": "Random",
+                        "chronology": "Sort by Date (Newest First)"
+                    },
+                    "value": "name"
+                },
+                "web_search_site": {
+                    "text": "Web Search Site",
+                    "type": "enum",
+                    "options": [
+                        "e-hentai.org",
+                        "exhentai.org"
+                    ],
+                    "value": "e-hentai.org"
+                },
+                "tag_translate": {
+                    "text": "Enable Tag Translation",
+                    "type": "bool",
+                    "value": true
+                }
+            }
+        },
+        "display": {
+            "text": "Display & Reading",
+            "type": "list",
+            "value": {
+                "zoom": {
+                    "text": "Page Zoom Level",
+                    "type": "enum",
+                    "options": [
+                        10,
+                        20,
+                        30,
+                        40,
+                        50,
+                        60,
+                        70,
+                        80,
+                        90,
+                        100,
+                        110,
+                        120,
+                        130,
+                        140,
+                        150,
+                        160,
+                        170,
+                        180,
+                        190,
+                        200
+                    ],
+                    "value": 100
+                },
+                "home_max": {
+                    "text": "Max Items on Home Page",
+                    "type": "enum",
+                    "options": [
+                        10,
+                        20,
+                        30,
+                        40,
+                        50,
+                        60,
+                        70,
+                        80,
+                        90,
+                        100,
+                        110,
+                        120,
+                        130,
+                        140,
+                        150,
+                        160,
+                        170,
+                        180,
+                        190,
+                        200
+                    ],
+                    "value": 50
+                },
+                "page_max": {
+                    "text": "Max Items on Book Page",
+                    "type": "enum",
+                    "options": [
+                        10,
+                        20,
+                        30,
+                        40,
+                        50,
+                        60,
+                        70,
+                        80,
+                        90,
+                        100,
+                        110,
+                        120,
+                        130,
+                        140,
+                        150,
+                        160,
+                        170,
+                        180,
+                        190,
+                        200
+                    ],
+                    "value": 50
+                },
+                "image_width": {
+                    "text": "Image Width (% of Screen)",
+                    "type": "enum",
+                    "options": [
+                        10,
+                        20,
+                        30,
+                        40,
+                        50,
+                        60,
+                        70,
+                        80,
+                        90,
+                        100
+                    ],
+                    "value": 80
+                },
+                "full_page": {
+                    "text": "Enable Full Page View",
+                    "type": "bool",
+                    "value": false
+                },
+                "hide_same_stem_images": {
+                    "text": "Hide Same-Name Images (Ignore Extension)",
+                    "type": "bool",
+                    "value": false
+                }
+            }
+        },
         "keyboard_setting": {
             "text": "Keyboard Settings",
             "type": "list",
@@ -359,184 +518,43 @@
                 }
             }
         },
-        "debug": {
-            "text": "Enable Developer Tools",
-            "type": "bool",
-            "value": false
-        },
-        "tag_translate": {
-            "text": "Enable Tag Translation",
-            "type": "bool",
-            "value": true
-        },
-        "hide_same_stem_images": {
-            "text": "Hide Same-Name Images (Ignore Extension)",
-            "type": "bool",
-            "value": false
-        },
-        "full_page": {
-            "text": "Enable Full Page View",
-            "type": "bool",
-            "value": false
-        },
-        "ui_language": {
-            "text": "UI Language",
-            "type": "enum",
-            "options": [
-                "臺灣正體",
-                "簡体中文",
-                "English"
-            ],
-            "value": "臺灣正體"
-        },
-        "web_search_site": {
-            "text": "Web Search Site",
-            "type": "enum",
-            "options": [
-                "e-hentai.org",
-                "exhentai.org"
-            ],
-            "value": "e-hentai.org"
-        },
-        "default_sort": {
-            "text": "Default Sort on Startup",
-            "type": "enum",
-            "options": [
-                "name",
-                "random",
-                "chronology"
-            ],
-            "labels": {
-                "name": "Name",
-                "random": "Random",
-                "chronology": "Sort by Date (Newest First)"
-            },
-            "value": "name"
-        },
-        "zoom": {
-            "text": "Page Zoom Level",
-            "type": "enum",
-            "options": [
-                10,
-                20,
-                30,
-                40,
-                50,
-                60,
-                70,
-                80,
-                90,
-                100,
-                110,
-                120,
-                130,
-                140,
-                150,
-                160,
-                170,
-                180,
-                190,
-                200
-            ],
-            "value": 100
-        },
-        "home_max": {
-            "text": "Max Items on Home Page",
-            "type": "enum",
-            "options": [
-                10,
-                20,
-                30,
-                40,
-                50,
-                60,
-                70,
-                80,
-                90,
-                100,
-                110,
-                120,
-                130,
-                140,
-                150,
-                160,
-                170,
-                180,
-                190,
-                200
-            ],
-            "value": 50
-        },
-        "page_max": {
-            "text": "Max Items on Book Page",
-            "type": "enum",
-            "options": [
-                10,
-                20,
-                30,
-                40,
-                50,
-                60,
-                70,
-                80,
-                90,
-                100,
-                110,
-                120,
-                130,
-                140,
-                150,
-                160,
-                170,
-                180,
-                190,
-                200
-            ],
-            "value": 50
-        },
-        "cache": {
-            "text": "Cache Size",
-            "type": "enum",
-            "options": [
-                10,
-                20,
-                30,
-                40,
-                50,
-                60,
-                70,
-                80,
-                90,
-                100,
-                110,
-                120,
-                130,
-                140,
-                150,
-                160,
-                170,
-                180,
-                190,
-                200
-            ],
-            "value": 10
-        },
-        "image_width": {
-            "text": "Image Width (% of Screen)",
-            "type": "enum",
-            "options": [
-                10,
-                20,
-                30,
-                40,
-                50,
-                60,
-                70,
-                80,
-                90,
-                100
-            ],
-            "value": 80
+        "advanced": {
+            "text": "Advanced",
+            "type": "list",
+            "value": {
+                "cache": {
+                    "text": "Cache Size",
+                    "type": "enum",
+                    "options": [
+                        10,
+                        20,
+                        30,
+                        40,
+                        50,
+                        60,
+                        70,
+                        80,
+                        90,
+                        100,
+                        110,
+                        120,
+                        130,
+                        140,
+                        150,
+                        160,
+                        170,
+                        180,
+                        190,
+                        200
+                    ],
+                    "value": 10
+                },
+                "debug": {
+                    "text": "Enable Developer Tools",
+                    "type": "bool",
+                    "value": false
+                }
+            }
         }
     }
 }

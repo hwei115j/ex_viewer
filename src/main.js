@@ -47,7 +47,7 @@ let imageManagerInstance = new imageManager();
  */
 function loadUiLanguage(settingObj) {
     const langMap = { '臺灣正體': 'zh-TW', '簡体中文': 'zh-CN' , 'English': 'en-US'};
-    const raw = settingObj.value.ui_language ? settingObj.value.ui_language.value : '臺灣正體';
+    const raw = settingObj.value.general.value.ui_language ? settingObj.value.general.value.ui_language.value : '臺灣正體';
     const lang = langMap[raw] || 'zh-TW';
     const filePath = join(language_dir, `ui_${lang}.json`);
 
@@ -65,7 +65,7 @@ function loadUiLanguage(settingObj) {
  */
 function loadDefinition(settingObj) {
     const langMap = { '臺灣正體': 'zh-TW', '簡体中文': 'zh-CN' , 'English': 'en-US'};
-    const raw = settingObj.value.ui_language ? settingObj.value.ui_language.value : '臺灣正體';
+    const raw = settingObj.value.general.value.ui_language ? settingObj.value.general.value.ui_language.value : '臺灣正體';
     const lang = langMap[raw] || 'zh-TW';
     const filePath = join(language_dir, `definition_${lang}.json`);
     try {
@@ -198,14 +198,20 @@ function isValidSettingValue(defItem, value) {
  * 結構與 text/type/options 一律以預設設定為準，使用者設定只提供值。
  * @param {object} defNode - 預設設定節點（會被直接修改）
  * @param {object} userNode - 使用者設定中相同路徑的節點
+ * @param {boolean} [isRoot=true] - 是否為根節點
  * @returns {object} 合併後的 defNode
  */
-function mergeSetting(defNode, userNode) {
+function mergeSetting(defNode, userNode, isRoot = true) {
     if (!userNode || typeof userNode !== "object") return defNode;
     if (defNode.type === "list") {
         if (userNode.value && typeof userNode.value === "object") {
             for (const key in defNode.value) {
-                mergeSetting(defNode.value[key], userNode.value[key]);
+                let userChild = userNode.value[key];
+                // 舊版設定檔沒有分類 list，設定項直接放在根層：此時改從根層找同名設定項
+                if (isRoot && userChild === undefined && defNode.value[key].type === "list") {
+                    userChild = userNode;
+                }
+                mergeSetting(defNode.value[key], userChild, false);
             }
         }
     } else if (isValidSettingValue(defNode, userNode.value)) {
@@ -327,7 +333,7 @@ function createTabState(id) {
         home_scrollTop: 0,
         book_scrollTop: 0,
         search_str: "",
-        currentSort: appState.setting.value.default_sort.value,  // 追蹤當前排序模式: "name", "random", "chronology"
+        currentSort: appState.setting.value.general.value.default_sort.value,  // 追蹤當前排序模式: "name", "random", "chronology"
         category: [...defineCategory],
         group: [],
     };
@@ -479,7 +485,7 @@ function createTab(options = {}) {
         page = "home.html",
         searchStr = "",
         category = null,
-        sortMode = appState.setting.value.default_sort.value,
+        sortMode = appState.setting.value.general.value.default_sort.value,
         recordHistory = false,
         group = null,
         book_id = 0,
@@ -547,7 +553,7 @@ function createTab(options = {}) {
         }
     });
 
-    if (appState.setting.value.debug.value && tabs.length === 1) {
+    if (appState.setting.value.advanced.value.debug.value && tabs.length === 1) {
         view.webContents.openDevTools();
     }
 
@@ -616,7 +622,7 @@ function closeTab(tabId = activeTabId) {
         tab.search_str = "";
         tab.category = [...defineCategory];
         if (db) {
-            search(tab, "", tab.category, () => { }, appState.setting.value.default_sort.value);
+            search(tab, "", tab.category, () => { }, appState.setting.value.general.value.default_sort.value);
         } else {
             tab.group = [];
         }
@@ -677,7 +683,7 @@ function destroyAllTabs() {
     activeTabId = null;
 }
 
-imageManagerInstance.setHideSameStemImages(appState.setting.value.hide_same_stem_images.value);
+imageManagerInstance.setHideSameStemImages(appState.setting.value.display.value.hide_same_stem_images.value);
 
 function saveHistoryList() {
     // 同步寫入，避免連續搜尋時較舊的非同步寫入覆蓋新統計。
@@ -711,7 +717,7 @@ function sortGroup(tab, mode) {
     tab.currentSort = mode;
 }
 
-function search(tab, searchStr, category, func_cb, sortMode = appState.setting.value.default_sort.value) {
+function search(tab, searchStr, category, func_cb, sortMode = appState.setting.value.general.value.default_sort.value) {
     tab.book_id = 0;
 
     try {
@@ -842,7 +848,7 @@ ipcMain.handle('search:openWeb', async (event, query) => {
         return { error: 'Web searches support up to 5 tags and 200 characters.' };
     }
 
-    const site = appState.setting.value.web_search_site.value === 'exhentai.org' ? 'exhentai.org' : 'e-hentai.org';
+    const site = appState.setting.value.general.value.web_search_site.value === 'exhentai.org' ? 'exhentai.org' : 'e-hentai.org';
     const url = new URL(`https://${site}/`);
     url.searchParams.set('f_search', query);
     try {
@@ -860,8 +866,8 @@ ipcMain.on('get-pageStatus', (event, arg) => {
         tab.book_id = arg;
     }
     event.reply('get-pageStatus-reply', {
-        home_max: appState.setting.value.home_max.value,
-        page_max: appState.setting.value.page_max.value,
+        home_max: appState.setting.value.display.value.home_max.value,
+        page_max: appState.setting.value.display.value.page_max.value,
         book_id: tab.book_id,
         img_id: tab.img_id,
         dir: appState.dir,
@@ -911,9 +917,9 @@ ipcMain.on('rematch', (event) => {
 
 ipcMain.on('put-settingStatus', (event, arg) => {
     const hideSameStemChanged =
-        appState.setting.value.hide_same_stem_images.value !== arg.setting.value.hide_same_stem_images.value;
+        appState.setting.value.display.value.hide_same_stem_images.value !== arg.setting.value.display.value.hide_same_stem_images.value;
     appState.setting = arg.setting;
-    imageManagerInstance.setHideSameStemImages(appState.setting.value.hide_same_stem_images.value);
+    imageManagerInstance.setHideSameStemImages(appState.setting.value.display.value.hide_same_stem_images.value);
     //console.log(arg.setting);
     fs.writeFileSync(setting_path, JSON.stringify(appState.setting, null, 4));
     // 即時更新語言設定
@@ -982,7 +988,7 @@ ipcMain.on('get-book', (event, arg) => {
     const tab = getTabBySender(event.sender);
     if (!tab) return;
     let r = [];
-    let page_max = appState.setting.value.home_max.value;
+    let page_max = appState.setting.value.display.value.home_max.value;
     for (let i = 0; tab.group[arg + i] && i < page_max; i++) {
         r.push(tab.group[arg + i]);
     }
@@ -1364,7 +1370,7 @@ ipcMain.handle('tab:create', (event, arg = {}) => {
         page: arg.page || "home.html",
         searchStr: arg.searchStr || "",
         category: arg.category || null,
-        sortMode: arg.sortMode || appState.setting.value.default_sort.value,
+        sortMode: arg.sortMode || appState.setting.value.general.value.default_sort.value,
         recordHistory: Boolean(arg.recordHistory),
         book_id: typeof arg.book_id === "number" ? arg.book_id : 0,
         img_id: typeof arg.img_id === "number" ? arg.img_id : 0,

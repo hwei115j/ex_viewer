@@ -106,5 +106,8 @@
 	"Warning": "警告",
 	"OK": "確定",
 	"Cannot find ex.db database file. Please place ex.db in the setting folder and restart.": "找不到 ex.db 資料庫檔案，請將 ex.db 放置於 setting 資料夾後重新啟動。",
-	"Failed to read setting.json. Default settings are used, and the original file was saved as setting.json.broken.": "設定檔 setting.json 讀取失敗，已改用預設設定。原檔案已另存為 setting.json.broken。"
+	"Failed to read setting.json. Default settings are used, and the original file was saved as setting.json.broken.": "設定檔 setting.json 讀取失敗，已改用預設設定。原檔案已另存為 setting.json.broken。",
+	"General": "一般",
+	"Display & Reading": "顯示與閱讀",
+	"Advanced": "進階"
 }
