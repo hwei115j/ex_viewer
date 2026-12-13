@@ -54,8 +54,8 @@ class GifPlayer {
     }
 
     static normalizeDelay(durationUs) {
-        // 比照瀏覽器對 GIF 的慣例：< 20ms 視為 100ms (10 FPS)
-        if (!durationUs || durationUs < 20000) return 100;
+        // 比照 Chromium 對 GIF / WebP / APNG 的慣例：<= 10ms 視為 100ms (10 FPS)，避免影響 60 FPS 動圖
+        if (!durationUs || durationUs <= 10000) return 100;
         return durationUs / 1000;
     }
 
@@ -216,13 +216,19 @@ class GifPlayer {
         this.rafId = requestAnimationFrame((now) => {
             if (!this.playing || this.destroyed) return;
 
+            if (this.isDecoding) {
+                this.lastTickTime = now;
+                this._scheduleTick();
+                return;
+            }
+
             const dt = Math.min(now - this.lastTickTime, 100);
             this.lastTickTime = now;
             this.elapsedMs += dt;
 
             const curDelay = this.frameDurations[this.currentIndex] ?? 100;
-            if (this.elapsedMs >= curDelay && !this.isDecoding) {
-                this.elapsedMs = Math.max(0, this.elapsedMs - curDelay);
+            if (this.elapsedMs >= curDelay) {
+                this.elapsedMs = Math.min(Math.max(0, this.elapsedMs - curDelay), curDelay);
                 const nextIndex = (this.currentIndex + 1) % this.frameCount;
                 this.currentIndex = nextIndex;
                 this.onFrameChange(nextIndex, this.frameCount);
@@ -236,15 +242,16 @@ class GifPlayer {
     async _renderFrame(index) {
         if (this.destroyed || !this.decoder) return;
 
+        // 正在解碼時一律排入 pendingIndex，避免命中快取直接繪製後被舊解碼結果覆蓋
+        if (this.isDecoding) {
+            this.pendingIndex = index;
+            return;
+        }
+
         const cached = this.useBitmapCache ? this.bitmapCache[index] : null;
         if (cached) {
             this.ctx.clearRect(0, 0, this.naturalWidth, this.naturalHeight);
             this.ctx.drawImage(cached, 0, 0);
-            return;
-        }
-
-        if (this.isDecoding) {
-            this.pendingIndex = index;
             return;
         }
 
@@ -262,8 +269,11 @@ class GifPlayer {
                     try {
                         if (this.destroyed) return;
                         this.frameDurations[target] = GifPlayer.normalizeDelay(frame.duration);
-                        this.ctx.clearRect(0, 0, this.naturalWidth, this.naturalHeight);
-                        this.ctx.drawImage(frame, 0, 0);
+
+                        if (this.pendingIndex === null || this.pendingIndex === target) {
+                            this.ctx.clearRect(0, 0, this.naturalWidth, this.naturalHeight);
+                            this.ctx.drawImage(frame, 0, 0);
+                        }
 
                         if (this.useBitmapCache && !this.bitmapCache[target]) {
                             const bitmap = await createImageBitmap(frame);
@@ -326,6 +336,8 @@ class GifPlayer {
             }
         }
         this.bitmapCache = [];
+        this.canvas.width = 0;
+        this.canvas.height = 0;
     }
 }
 
