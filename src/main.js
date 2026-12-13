@@ -1148,9 +1148,9 @@ ipcMain.on('put-match', async (event, arg) => {
         );
         db.exec("BEGIN TRANSACTION;");
 
-        // SQL 只編譯一次；全形轉換後書名沒變時，後兩個 MATCH 和前兩個相同，改用只查兩個的版本
-        const stmt2 = meta_db.prepare("SELECT * FROM data WHERE title_jpn MATCH ? OR title MATCH ?");
-        const stmt4 = meta_db.prepare("SELECT * FROM data WHERE title_jpn MATCH ? OR title MATCH ? OR title_jpn MATCH ? OR title MATCH ?");
+        // SQL 第一次用到時才編譯，之後重複使用；編譯放在每本的 try 內，ex.db 異常時只會記為未匹配
+        // 全形轉換後書名沒變時，後兩個 MATCH 和前兩個相同，改用只查兩個的版本
+        let stmt2, stmt4;
 
         let i = 0;
         let matched = 0; // 有對應到 ex.db 資料的本數
@@ -1172,11 +1172,12 @@ ipcMain.on('put-match', async (event, arg) => {
                 `OR title LIKE "%${fullwidth(book[1])}%"`;
             */
             let fw = fullwidth(book[1]);
-            let stmt = fw === book[1] ? stmt2 : stmt4;
             let params = fw === book[1] ? [book[1], book[1]] : [book[1], book[1], fw, fw];
             let rows;
             try {
-                rows = stmt.all(...params);
+                rows = fw === book[1]
+                    ? (stmt2 ??= meta_db.prepare("SELECT * FROM data WHERE title_jpn MATCH ? OR title MATCH ?")).all(...params)
+                    : (stmt4 ??= meta_db.prepare("SELECT * FROM data WHERE title_jpn MATCH ? OR title MATCH ? OR title_jpn MATCH ? OR title MATCH ?")).all(...params);
             } catch (err) {
                 console.log(params);
                 push_local_db(null, book[0], book[2]);
