@@ -145,5 +145,8 @@
 	"Search depth: how many levels of subfolders to search. The default 1 only looks inside the folder itself.": "搜索深度：要往子文件夹找几层，默认是 1（只看这个文件夹本身）。",
 	"Processing {current} / {total}": "正在处理 {current} / {total}",
 	"Drag folders here": "把文件夹拖到这里",
-	"or click to choose a folder": "或点击选择文件夹"
+	"or click to choose a folder": "或点击选择文件夹",
+	"Processing complete": "处理完成",
+	"{count} books processed": "共处理 {count} 本",
+	"Enter library": "进入书库"
 }

@@ -86,13 +86,22 @@ startBtn.addEventListener("click", () => {
         document.getElementById("count").textContent =
             getTranslation("Processing {current} / {total}", { current: ret.currentBooks, total: ret.totalBooks });
         if (ret.currentBooks == ret.totalBooks) {
-            window.location.href = "home.html";
+            // 處理完成後先顯示結果，按「進入書庫」才回首頁
+            document.getElementById("progress").hidden = true;
+            document.getElementById("result").hidden = false;
+            document.getElementById("resultText").textContent =
+                getTranslation("{count} books processed", { count: ret.totalBooks });
+            document.getElementById("enter").focus();
         }
     });
     ipcRenderer.send("put-match", {
         path_list: folders.map(f => f.path),
         layers_list: folders.map(f => f.depth)
     });
+});
+
+document.getElementById("enter").addEventListener("click", () => {
+    window.location.href = "home.html";
 });
 
 ipcRenderer.send("get-pageStatus");
@@ -104,6 +113,8 @@ ipcRenderer.once("get-pageStatus-reply", (event, data) => {
         getTranslation("Add the folders that contain your books, then click 'Start' to match them against ex.db and build your library.");
     document.getElementById("selectDir").textContent = "+ " + getTranslation("Select Directory");
     startBtn.textContent = getTranslation("Start");
+    document.getElementById("resultTitle").textContent = getTranslation("Processing complete");
+    document.getElementById("enter").textContent = getTranslation("Enter library");
     document.getElementById("hint").textContent =
         getTranslation("Search depth: how many levels of subfolders to search. The default 1 only looks inside the folder itself.");
 
