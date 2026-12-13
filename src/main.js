@@ -1119,7 +1119,7 @@ ipcMain.on('put-match', async (event, arg) => {
             return;
         }
         let meta_db = new DatabaseSync(ex_db_path, { readOnly: true, enableDoubleQuotedStringLiterals: true });
-        meta_db.exec("PRAGMA cache_size = 0;");
+        meta_db.exec("PRAGMA cache_size = -65536;"); // 64MB 快取（負數單位為 KB），避免每次查詢都重讀 FTS 索引
         meta_db.exec("PRAGMA mmap_size = 0;");
 
         db.exec(
