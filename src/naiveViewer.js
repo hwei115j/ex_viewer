@@ -10,7 +10,6 @@ const GIF_ICON_PIN = '<path d="M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0
 
 let viewer = null;
 let element = null;
-let detachedBlobUrl = null;
 let gifPlayer = null;
 let loadingGifPlayer = null;
 let gifHudPinned = true;
@@ -36,24 +35,13 @@ let imageCache = new ImageCache({
     retryDelay: 1000            // 重試間隔
 });
 
-function revokeDetachedBlobUrl() {
-    if (detachedBlobUrl) {
-        URL.revokeObjectURL(detachedBlobUrl);
-        detachedBlobUrl = null;
-    }
-}
-
 function updateSortedGroup(sortedGroup) {
     const currentId = group[book_id].local_id;
 
     group = sortedGroup;
     book_id = group.findIndex(book => book.local_id === currentId);
 
-    const preserved = imageCache.clearCache(element);
-    if (preserved) {
-        revokeDetachedBlobUrl();
-        detachedBlobUrl = preserved;
-    }
+    imageCache.clearCache();
     imageCache = new ImageCache(imageCache.config);
     imageCache.initialize(group.length);
     imageCache.setCurrentBookInfo(bookInfo, book_id);
@@ -102,10 +90,7 @@ function eventEnable() {
         });
     })
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('beforeunload', () => {
-        destroyGifPlayer();
-        revokeDetachedBlobUrl();
-    });
+    window.addEventListener('beforeunload', destroyGifPlayer);
 }
 
 function eventDisable() {
@@ -251,7 +236,6 @@ let bookNavigationInProgress = false;
 
 function commitStaticElement(imgEl) {
     destroyGifPlayer();
-    revokeDetachedBlobUrl();
     showMediaElement(imgEl);
 }
 
@@ -299,9 +283,27 @@ async function image_view() {
         }
 
         // 統一從快取取得媒體項目（靜態圖或預載好的動圖原始資料）
-        const media = await getMedia(currentBookId, currentImgId);
+        let media = await getMedia(currentBookId, currentImgId);
         if (session !== viewSessionId) {
             return;
+        }
+
+        // 若為 ZIP 內剛解壓的 WebP / PNG 且主進程偵測為動圖，升級為動圖資料播放
+        if (media.type === "image" && media.url && media.url.startsWith("image://host?zip=") && /\.(webp|png)$/i.test(fileName)) {
+            const zipAnimMime = await ipcRenderer.invoke("image:getZipAnimatedMime", { url: media.url });
+            if (session !== viewSessionId) {
+                return;
+            }
+            if (zipAnimMime) {
+                try {
+                    media = await imageCache.promoteToAnimated(currentBookId, currentImgId, zipAnimMime, media.url);
+                } catch (promoteErr) {
+                    console.warn("[GifPlayer] 升級 ZIP 動圖失敗，維持原生 <img>:", promoteErr);
+                }
+                if (session !== viewSessionId) {
+                    return;
+                }
+            }
         }
 
         // 動圖（GIF / 動圖 WebP / APNG）走 ImageDecoder + <canvas> 播放控制；單幀或失敗時退回原本 <img>
@@ -331,7 +333,6 @@ async function image_view() {
                 }
                 if (info.isAnimated && viewer) {
                     destroyGifPlayer();
-                    revokeDetachedBlobUrl();
                     element = null;
                     gifPlayer = player;
                     viewer.setMedia(canvas, info.width, info.height);
@@ -374,7 +375,6 @@ async function image_view() {
                 commitStaticElement(element);
             } else {
                 destroyGifPlayer();
-                revokeDetachedBlobUrl();
                 if (viewer) viewer.clear();
             }
         } else {
@@ -388,7 +388,6 @@ async function image_view() {
             targetEl.onerror = () => {
                 if (element === targetEl && session === viewSessionId) {
                     destroyGifPlayer();
-                    revokeDetachedBlobUrl();
                     if (viewer) viewer.clear();
                 }
             };
@@ -620,7 +619,6 @@ async function hotkeyHandle(event) {
         ipcRenderer.once('put-bookStatus-reply', (e) => {
             console.log("back");
             destroyGifPlayer();
-            revokeDetachedBlobUrl();
             if (viewer) {
                 viewer.destroy();
             }
@@ -820,7 +818,6 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
     } else if (command === 'previousPage') {
         if (typeof book_id !== "number") {
             destroyGifPlayer();
-            revokeDetachedBlobUrl();
             if (viewer) {
                 viewer.destroy();
             }
@@ -832,7 +829,6 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
         ipcRenderer.once('put-bookStatus-reply', (e) => {
             console.log("back");
             destroyGifPlayer();
-            revokeDetachedBlobUrl();
             if (viewer) {
                 viewer.destroy();
             }

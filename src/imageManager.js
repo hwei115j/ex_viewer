@@ -37,6 +37,69 @@ function buildZipImageUrl(zipPath, entryName) {
     return `image://host?zip=${encodeURIComponent(zipPath)}&file=${encodeURIComponent(entryName)}`;
 }
 
+// 檢查 WebP 檔頭的 VP8X 動畫旗標（0x02）
+function isAnimatedWebp(bytes) {
+    if (!bytes || bytes.length < 21) return false;
+    const isRiffWebp =
+        bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+        bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+    if (!isRiffWebp) return false;
+    const isVp8x =
+        bytes[12] === 0x56 && bytes[13] === 0x50 && bytes[14] === 0x38 && bytes[15] === 0x58;
+    return isVp8x && (bytes[20] & 0x02) !== 0;
+}
+
+// 檢查 PNG 在第一個 IDAT 前是否存在 acTL chunk 且幀數 > 1（APNG）
+function isAnimatedPng(bytes) {
+    if (!bytes || bytes.length < 33) return false;
+    if (
+        bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4E || bytes[3] !== 0x47 ||
+        bytes[4] !== 0x0D || bytes[5] !== 0x0A || bytes[6] !== 0x1A || bytes[7] !== 0x0A
+    ) {
+        return false;
+    }
+
+    let offset = 8;
+    while (offset + 8 <= bytes.length) {
+        const length = (
+            (bytes[offset] << 24) |
+            (bytes[offset + 1] << 16) |
+            (bytes[offset + 2] << 8) |
+            bytes[offset + 3]
+        ) >>> 0;
+        const t0 = bytes[offset + 4];
+        const t1 = bytes[offset + 5];
+        const t2 = bytes[offset + 6];
+        const t3 = bytes[offset + 7];
+
+        // "acTL"
+        if (t0 === 0x61 && t1 === 0x63 && t2 === 0x54 && t3 === 0x4C) {
+            if (length >= 4 && offset + 12 <= bytes.length) {
+                const numFrames = (
+                    (bytes[offset + 8] << 24) |
+                    (bytes[offset + 9] << 16) |
+                    (bytes[offset + 10] << 8) |
+                    bytes[offset + 11]
+                ) >>> 0;
+                return numFrames > 1;
+            }
+            return false;
+        }
+        // 遇到 "IDAT" 或 "IEND" 代表沒有 acTL，即靜態 PNG
+        if (
+            (t0 === 0x49 && t1 === 0x44 && t2 === 0x41 && t3 === 0x54) ||
+            (t0 === 0x49 && t1 === 0x45 && t2 === 0x4E && t3 === 0x44)
+        ) {
+            return false;
+        }
+
+        const nextOffset = offset + 12 + length;
+        if (nextOffset <= offset) break;
+        offset = nextOffset;
+    }
+    return false;
+}
+
 /**
  * 過濾 ZIP entries 中的垃圾目錄（如 __MACOSX）並只保留圖片檔案
  * @param {Object} entries node-stream-zip entries 物件
@@ -78,6 +141,10 @@ class ImageManager {
     firstImagePathCache = new Map();
     // 快取 'isBook' 的結果 (key: 路徑, value: boolean) - 可選優化
     isBookCache = new Map();
+    // 快取本機 WebP / PNG 檔頭動圖偵測結果 (key: 檔案絕對路徑, value: mimeType | null)
+    localAnimatedCache = new Map();
+    // 快取 ZIP 內已偵測為動圖的 WebP / PNG (key: image:// URL, value: mimeType)
+    zipAnimatedCache = new Map();
     groupByExtension = false;
 
     constructor() {
@@ -130,7 +197,32 @@ class ImageManager {
 
             // 從快取的 filePaths 中獲取路徑
             const filePath = bookInfo.filePaths[page];
-            return { type: 'file', path: filePath };
+            const fileName = bookInfo.names[page] || "";
+            const ext = path.extname(fileName).toLowerCase();
+
+            if (isArchive(bookPath)) {
+                if (ext === ".gif") {
+                    return { type: "animated", mimeType: "image/gif", path: filePath };
+                }
+                const detectedZipMime = this.zipAnimatedCache.get(filePath);
+                if (detectedZipMime) {
+                    return { type: "animated", mimeType: detectedZipMime, path: filePath };
+                }
+                return { type: "file", path: filePath };
+            }
+
+            // 本機資料夾：統一走 image:// 協議，但由主進程先看檔頭分流，靜態圖直接交給 <img>（免 fetch/Blob）
+            const localFullPath = path.join(bookPath, fileName);
+            if (ext === ".gif") {
+                return { type: "animated", mimeType: "image/gif", path: filePath };
+            }
+            if (ext === ".webp" || ext === ".png") {
+                const animMime = await this._detectLocalAnimatedMime(localFullPath, ext);
+                if (animMime) {
+                    return { type: "animated", mimeType: animMime, path: filePath };
+                }
+            }
+            return { type: "file", path: filePath };
         } catch (error) {
             console.error(`[getImagePathByPath] 處理路徑 ${bookPath}, 頁碼 ${page} 時發生錯誤:`, error);
             return null;
@@ -376,6 +468,37 @@ class ImageManager {
         }
     }
 
+    async _detectLocalAnimatedMime(filePath, ext) {
+        if (this.localAnimatedCache.has(filePath)) {
+            return this.localAnimatedCache.get(filePath);
+        }
+
+        const readLen = ext === ".webp" ? 32 : 16384;
+        let fh;
+        try {
+            fh = await fs.open(filePath, "r");
+            const buf = Buffer.allocUnsafe(readLen);
+            const { bytesRead } = await fh.read(buf, 0, readLen, 0);
+            const slice = buf.subarray(0, bytesRead);
+            let mime = null;
+            if (ext === ".webp" && isAnimatedWebp(slice)) {
+                mime = "image/webp";
+            } else if (ext === ".png" && isAnimatedPng(slice)) {
+                mime = "image/png";
+            }
+            this.localAnimatedCache.set(filePath, mime);
+            return mime;
+        } catch (_) {
+            return null;
+        } finally {
+            if (fh) await fh.close().catch(() => {});
+        }
+    }
+
+    getDetectedZipAnimatedMime(imageUrl) {
+        return this.zipAnimatedCache.get(imageUrl) || null;
+    }
+
     /**
      * 清除快取
      * @param {string | undefined} bookPath 如果提供，只清除指定路徑的快取；否則清除所有快取。
@@ -390,6 +513,8 @@ class ImageManager {
             this.bookInfoCache.clear();
             this.firstImagePathCache.clear();
             this.isBookCache.clear(); // 清除 isBook 快取
+            this.localAnimatedCache.clear();
+            this.zipAnimatedCache.clear();
             // console.log('[clearCache] 已清除所有書本快取');
         }
     }
@@ -420,6 +545,12 @@ class ImageManager {
             const buffer = await zip.entryData(fileName);
             const ext = path.extname(fileName).toLowerCase();
             const contentType = mimeTypes[ext] || 'application/octet-stream';
+            if (
+                (contentType === 'image/webp' && isAnimatedWebp(buffer)) ||
+                (contentType === 'image/png' && isAnimatedPng(buffer))
+            ) {
+                this.zipAnimatedCache.set(buildZipImageUrl(zipPath, fileName), contentType);
+            }
             return { buffer, contentType };
         } finally {
             await zip.close().catch(() => {});

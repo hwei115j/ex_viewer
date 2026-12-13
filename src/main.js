@@ -1512,6 +1512,11 @@ ipcMain.handle('image:getImagePath', async (event, { index, page }) => {
     return await imageManagerInstance.getImagePathByPath(getBookPathByIndex(tab.group, index), page);
 });
 
+// 查詢 ZIP 內 WebP/PNG 是否在解壓時已偵測為動圖
+ipcMain.handle('image:getZipAnimatedMime', (event, { url: imageUrl }) => {
+    return imageManagerInstance.getDetectedZipAnimatedMime(imageUrl);
+});
+
 // 獲取封面圖片路徑
 ipcMain.handle('image:getFirstImagePath', async (event, { index }) => {
     const tab = getTabBySender(event.sender);

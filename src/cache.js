@@ -1,94 +1,6 @@
 /*jshint esversion: 8 */
 const { ipcRenderer } = require("electron");
 
-function getCandidateAnimatedMime(src) {
-    if (!src) return null;
-    let target = src;
-    try {
-        const parsed = new URL(src);
-        target = parsed.protocol === "image:"
-            ? (parsed.searchParams.get("file") || parsed.searchParams.get("path") || "")
-            : parsed.pathname;
-    } catch (_) {}
-    const lower = target.toLowerCase();
-    if (lower.endsWith(".gif")) return "image/gif";
-    if (lower.endsWith(".webp")) return "image/webp";
-    if (lower.endsWith(".png")) return "image/png";
-    return null;
-}
-
-// 檢查 WebP 檔頭的 VP8X 動畫旗標（0x02）
-function isAnimatedWebp(bytes) {
-    if (bytes.length < 21) return false;
-    // "RIFF" .... "WEBP" "VP8X"
-    const isRiffWebp =
-        bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
-        bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
-    if (!isRiffWebp) return false;
-    const isVp8x =
-        bytes[12] === 0x56 && bytes[13] === 0x50 && bytes[14] === 0x38 && bytes[15] === 0x58;
-    return isVp8x && (bytes[20] & 0x02) !== 0;
-}
-
-// 檢查 PNG 在第一個 IDAT 前是否存在 acTL chunk 且幀數 > 1（APNG）
-function isAnimatedPng(bytes) {
-    if (bytes.length < 33) return false;
-    // PNG 簽章：89 50 4E 47 0D 0A 1A 0A
-    if (
-        bytes[0] !== 0x89 || bytes[1] !== 0x50 || bytes[2] !== 0x4E || bytes[3] !== 0x47 ||
-        bytes[4] !== 0x0D || bytes[5] !== 0x0A || bytes[6] !== 0x1A || bytes[7] !== 0x0A
-    ) {
-        return false;
-    }
-
-    let offset = 8;
-    while (offset + 8 <= bytes.length) {
-        const length = (
-            (bytes[offset] << 24) |
-            (bytes[offset + 1] << 16) |
-            (bytes[offset + 2] << 8) |
-            bytes[offset + 3]
-        ) >>> 0;
-        const t0 = bytes[offset + 4];
-        const t1 = bytes[offset + 5];
-        const t2 = bytes[offset + 6];
-        const t3 = bytes[offset + 7];
-
-        // "acTL"
-        if (t0 === 0x61 && t1 === 0x63 && t2 === 0x54 && t3 === 0x4C) {
-            if (length >= 4 && offset + 12 <= bytes.length) {
-                const numFrames = (
-                    (bytes[offset + 8] << 24) |
-                    (bytes[offset + 9] << 16) |
-                    (bytes[offset + 10] << 8) |
-                    bytes[offset + 11]
-                ) >>> 0;
-                return numFrames > 1;
-            }
-            return false;
-        }
-        // 遇到 "IDAT" 或 "IEND" 代表沒有 acTL，即靜態 PNG
-        if (
-            (t0 === 0x49 && t1 === 0x44 && t2 === 0x41 && t3 === 0x54) ||
-            (t0 === 0x49 && t1 === 0x45 && t2 === 0x4E && t3 === 0x44)
-        ) {
-            return false;
-        }
-
-        const nextOffset = offset + 12 + length;
-        if (nextOffset <= offset) break;
-        offset = nextOffset;
-    }
-    return false;
-}
-
-function isAnimatedBytes(bytes, mimeType) {
-    if (mimeType === "image/gif") return true;
-    if (mimeType === "image/webp") return isAnimatedWebp(bytes);
-    if (mimeType === "image/png") return isAnimatedPng(bytes);
-    return false;
-}
-
 function loadImageElement(src, key) {
     const img = new Image();
     return new Promise((resolve, reject) => {
@@ -197,9 +109,8 @@ class ImageCache {
                 throw new Error(`無法獲取圖片路徑: ${key}`);
             }
 
-            // 可能為動圖的格式（GIF / WebP / APNG）：一次 fetch 並依檔頭分流，避免重複讀檔或解 ZIP
-            const candidateMime = getCandidateAnimatedMime(response.path);
-            if (candidateMime) {
+            // 動圖（GIF / 已確認為動圖的 WebP、APNG）直接 fetch 原始位元組；靜態圖直接走原生 <img>
+            if (response.type === "animated") {
                 const res = await fetch(response.path);
                 if (!res.ok) {
                     throw new Error(`圖片載入失敗 (${res.status}): ${key}`);
@@ -208,28 +119,9 @@ class ImageCache {
                 if (gen !== this.generation) {
                     return null;
                 }
-
-                if (isAnimatedBytes(data, candidateMime)) {
-                    const entry = { type: "animated", mimeType: candidateMime, data, url: response.path };
-                    this._setCacheEntry(key, entry);
-                    return entry;
-                }
-
-                // 靜態 WebP / PNG：用已取得的 bytes 轉 Blob URL 交給原生 <img>，不重讀檔案
-                const blobUrl = URL.createObjectURL(new Blob([data], { type: candidateMime }));
-                try {
-                    const loadedImg = await loadImageElement(blobUrl, key);
-                    if (gen !== this.generation) {
-                        URL.revokeObjectURL(blobUrl);
-                        return null;
-                    }
-                    const entry = { type: "image", element: loadedImg, url: response.path, blobUrl };
-                    this._setCacheEntry(key, entry);
-                    return entry;
-                } catch (imgErr) {
-                    URL.revokeObjectURL(blobUrl);
-                    throw imgErr;
-                }
+                const entry = { type: "animated", mimeType: response.mimeType, data, url: response.path };
+                this.cache.set(key, entry);
+                return entry;
             }
 
             const loadedImg = await loadImageElement(response.path, key);
@@ -237,7 +129,7 @@ class ImageCache {
                 return null;
             }
             const entry = { type: "image", element: loadedImg, url: response.path };
-            this._setCacheEntry(key, entry);
+            this.cache.set(key, entry);
             return entry;
 
         } catch (error) {
@@ -370,19 +262,6 @@ class ImageCache {
         return uniqueResult;
     }
     
-    _releaseEntry(entry) {
-        if (entry && entry.blobUrl) {
-            URL.revokeObjectURL(entry.blobUrl);
-        }
-    }
-
-    _setCacheEntry(key, entry) {
-        if (this.cache.has(key)) {
-            this._releaseEntry(this.cache.get(key));
-        }
-        this.cache.set(key, entry);
-    }
-
     // 清理不再需要的快取項目
     pruneCache(isFirstEntryIntoBook = false) {
         if (this.currentbookId === null || this.currentImageId === null) {
@@ -399,11 +278,26 @@ class ImageCache {
         // 使用簡單的 LRU 策略：移除不在需要範圍內的項目
         for (const key of this.cache.keys()) {
             if (!neededKeys.has(key)) {
-                this._releaseEntry(this.cache.get(key));
                 this.cache.delete(key);
                 console.log(`Removed from cache: ${key}`);
             }
         }
+    }
+
+    // 針對 ZIP 內首次解壓後才確認為動圖的 WebP / APNG，升級為動圖位元組快取
+    async promoteToAnimated(bookId, imageId, mimeType, imageUrl) {
+        const key = this.getCacheKey(bookId, imageId);
+        const gen = this.generation;
+        const res = await fetch(imageUrl);
+        if (!res.ok) {
+            throw new Error(`圖片載入失敗 (${res.status}): ${key}`);
+        }
+        const data = new Uint8Array(await res.arrayBuffer());
+        const entry = { type: "animated", mimeType, data, url: imageUrl };
+        if (gen === this.generation) {
+            this.cache.set(key, entry);
+        }
+        return entry;
     }
     
     // 使用快取獲取媒體項目（靜態圖或 GIF 原始資料），如果沒有則載入
@@ -428,21 +322,12 @@ class ImageCache {
         return media;
     }
     
-    // 清空所有快取（若傳入 excludeElement，保留其 blobUrl 交由呼叫端於換頁時釋放）
-    clearCache(excludeElement = null) {
+    // 清空所有快取
+    clearCache() {
         this.generation++;
         this.inFlight.clear();
-        let preservedBlobUrl = null;
-        for (const entry of this.cache.values()) {
-            if (excludeElement && entry.element === excludeElement && entry.blobUrl) {
-                preservedBlobUrl = entry.blobUrl;
-            } else {
-                this._releaseEntry(entry);
-            }
-        }
         this.cache.clear();
         console.log("已清空圖片快取");
-        return preservedBlobUrl;
     }
     
     // 更新配置
