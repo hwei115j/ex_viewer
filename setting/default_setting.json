@@ -163,9 +163,9 @@
                     "type": "bool",
                     "value": false
                 },
-                "hide_same_stem_images": {
-                    "text": "Hide Same-Name Images (Ignore Extension)",
-                    "desc": "When images share a name but differ in extension (e.g. 01.jpg and 01.webp), show only one.",
+                "group_by_extension": {
+                    "text": "Group Images by Extension",
+                    "desc": "Group images by extension first, then sort by name (e.g. 1.png, 2.png, 1.webp, 2.webp).",
                     "type": "bool",
                     "value": false
                 }

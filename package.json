@@ -1,6 +1,6 @@
 {
 	"name": "ex_viewer",
-	"version": "1.9.0",
+	"version": "1.10.0",
 	"main": "src/main.js",
 	"dependencies": {
 		"dialogs": "^2.0.1",

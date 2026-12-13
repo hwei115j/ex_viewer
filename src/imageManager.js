@@ -70,7 +70,7 @@ class ImageManager {
     firstImagePathCache = new Map();
     // 快取 'isBook' 的結果 (key: 路徑, value: boolean) - 可選優化
     isBookCache = new Map();
-    hideSameStemImages = false;
+    groupByExtension = false;
 
     constructor() {
         console.log("ImageManager init...");
@@ -310,22 +310,17 @@ class ImageManager {
         }
     }
 
-    setHideSameStemImages(enabled) {
-        if (this.hideSameStemImages === enabled) return;
-        this.hideSameStemImages = enabled;
+    setGroupByExtension(enabled) {
+        if (this.groupByExtension === enabled) return;
+        this.groupByExtension = enabled;
         this.clearCache();
     }
 
-    // 清單已排序，保留同主檔名的第一張；顯示名稱即主檔名，跨目錄一併去重。
-    _filterSameStemImages(imageNames) {
-        if (!this.hideSameStemImages) return imageNames;
-        const seen = new Set();
-        return imageNames.filter(name => {
-            const key = path.posix.parse(name).name.toLowerCase();
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-        });
+    // 清單已排序，依副檔名（字母順序）穩定排序，同副檔名內維持原本順序。
+    _groupImagesByExtension(imageNames) {
+        if (!this.groupByExtension) return imageNames;
+        const ext = name => path.posix.extname(name).toLowerCase();
+        return [...imageNames].sort((a, b) => ext(a).localeCompare(ext(b)));
     }
 
     /**
@@ -339,7 +334,7 @@ class ImageManager {
             .map(dirent => dirent.name)
             .sort((a, b) => a.localeCompare(b, 'zh-Hant-TW', { numeric: true }));
 
-        const names = this._filterSameStemImages(imageFiles);
+        const names = this._groupImagesByExtension(imageFiles);
         const filePaths = names.map(name =>
             url.pathToFileURL(path.join(bookPath, name)).href
         );
@@ -359,7 +354,7 @@ class ImageManager {
             zip = new StreamZipAsync({ file: bookPath });
             const entries = await zip.entries();
             const shallowest = keepShallowestLevel(filterAndSortZipImageEntries(entries));
-            const imageEntries = this._filterSameStemImages(shallowest);
+            const imageEntries = this._groupImagesByExtension(shallowest);
 
             const names = imageEntries.map(name => path.basename(name));
             const filePaths = imageEntries.map(name => buildZipImageUrl(bookPath, name));
