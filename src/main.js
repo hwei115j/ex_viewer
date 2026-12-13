@@ -936,8 +936,8 @@ ipcMain.on('put-settingStatus', (event, arg) => {
     appState.uiLanguage = loadUiLanguage(appState.setting);
     appState.definition_db = loadDefinition(appState.setting);
     if (groupByExtensionChanged) {
-        // 切換後所有分頁從第一張開始，並重載停留在書本／閱讀頁的分頁以同步最新圖片清單。
-        const reloadPages = new Set(["book.html", "naiveviewer.html", "scrollviewer.html"]);
+        // 切換後所有分頁從第一張開始，並重載停留在首頁／書本／閱讀頁的分頁以同步最新圖片清單與封面。
+        const reloadPages = new Set(["home.html", "book.html", "naiveviewer.html", "scrollviewer.html"]);
         for (const tab of tabs) {
             tab.img_id = 0;
             if (tab.view && !tab.view.webContents.isDestroyed() && reloadPages.has(getTabPageName(tab))) {
