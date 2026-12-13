@@ -148,5 +148,6 @@
 	"or click to choose a folder": "或点击选择文件夹",
 	"Processing complete": "处理完成",
 	"{count} books processed": "共处理 {count} 本",
-	"Enter library": "进入书库"
+	"Enter library": "进入书库",
+	"Scanning folders...": "正在扫描文件夹…"
 }

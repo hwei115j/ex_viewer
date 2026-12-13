@@ -148,5 +148,6 @@
 	"or click to choose a folder": "或點一下選擇資料夾",
 	"Processing complete": "處理完成",
 	"{count} books processed": "共處理 {count} 本",
-	"Enter library": "進入書庫"
+	"Enter library": "進入書庫",
+	"Scanning folders...": "正在掃描資料夾…"
 }

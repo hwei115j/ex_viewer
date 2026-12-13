@@ -79,6 +79,7 @@ startBtn.addEventListener("click", () => {
     if (!folders.length) return;
     document.getElementById("setup").hidden = true;
     document.getElementById("progress").hidden = false;
+    document.getElementById("count").textContent = getTranslation("Scanning folders...");
 
     ipcRenderer.on("put-match-reply", (event, ret) => {
         const percent = ret.totalBooks ? ret.currentBooks / ret.totalBooks * 100 : 100;

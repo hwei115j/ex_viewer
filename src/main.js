@@ -1017,7 +1017,8 @@ ipcMain.on('put-match', async (event, arg) => {
     let debug = [];
     let debug1 = [];
 
-    function create_book_list(path, layers) {
+    // 掃描改用非同步的 isBookAsync：只讀壓縮檔目錄，且每次檢查都會讓出執行緒，避免視窗凍結
+    async function create_book_list(path, layers) {
         function max_string(str) {
             str = str.replace(/\.(zip|cbz|rar|cbr|7z|tar|gz|bz2)$/i, "");
             let r = str; //保留原始檔名以供除錯使用
@@ -1054,11 +1055,11 @@ ipcMain.on('put-match', async (event, arg) => {
             let title = files[i];
             let bookPath = join(path, title);
 
-            if (imageManagerInstance.isBook(bookPath)) {
+            if (await imageManagerInstance.isBookAsync(bookPath)) {
                 list.push([title, max_string(files[i]), path]);
             }
             if (layers != 1) {
-                list = list.concat(create_book_list(bookPath, layers - 1));
+                list = list.concat(await create_book_list(bookPath, layers - 1));
             }
         }
 
@@ -1149,10 +1150,11 @@ ipcMain.on('put-match', async (event, arg) => {
 
         let i = 0;
         for (let book of book_list) {
-            if(++i % 10 === 0) {
+            if (++i % 10 === 0) {
                 event.reply("put-match-reply", { totalBooks: book_list.length, currentBooks: i });
-                await new Promise(resolve => setTimeout(resolve, 0));
             }
+            // 每本都讓出執行緒；setImmediate 沒有 setTimeout 的最低延遲，不會拖慢匹配
+            await new Promise(resolve => setImmediate(resolve));
             //console.log(book[1]);
             //console.log(fullwidth(book[1]));
             /*
@@ -1201,7 +1203,7 @@ ipcMain.on('put-match', async (event, arg) => {
             await new Promise(resolve => setTimeout(resolve, 0));
         }
         book_list = book_list.concat(
-            create_book_list(path_list[i], layers_list[i])
+            await create_book_list(path_list[i], layers_list[i])
         );
     }
     book_list = [...new Set(book_list.map(JSON.stringify))].map(JSON.parse);
