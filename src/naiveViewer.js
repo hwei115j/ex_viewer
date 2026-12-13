@@ -1,7 +1,7 @@
 /*jshint esversion: 8 */
 const { ipcRenderer, clipboard, webFrame } = require("electron");
-const Viewer = require("viewerjs");
 const ImageCache = require("../cache.js"); // 修正快取模組路徑
+const MediaViewport = require("../mediaViewport.js");
 
 let viewer = null;
 let element = null;
@@ -35,10 +35,16 @@ function updateSortedGroup(sortedGroup) {
     imageCache.setCurrentBookInfo(bookInfo, book_id);
 }
 
+function handleResize() {
+    if (!sizeWidth && viewer && viewer.hasMedia()) {
+        viewer.fit(0);
+    }
+}
+
 function eventEnable() {
     window.onkeydown = hotkeyHandle;
     window.onwheel = mouse;
-    window.onresize = image_view;
+    window.onresize = handleResize;
     window.addEventListener('contextmenu', (e) => {
         e.preventDefault()
         const selectedText = window.getSelection().toString();
@@ -67,32 +73,12 @@ function getTranslation(name) {
     return uiLanguage[name] ? uiLanguage[name] : name;
 }
 
-function create_viewer() {
-    // 檢查 viewer 是否為 null，若為 null 則不執行
-    if (!viewer) {
-        console.log("Viewer is null, skipping create_viewer");
+function showMediaElement(imgEl) {
+    if (!viewer || !imgEl) {
         return;
     }
-    
-    viewer.show(true);
-    let naturalHeight = viewer.imageData.naturalHeight;
-    let naturalWidth = viewer.imageData.naturalWidth;
-    let clientHeight = document.documentElement.clientHeight - 3;
-    let clientWidth = document.documentElement.clientWidth - 3;
-
-    if (sizeWidth) {
-        viewer.zoomTo(sizeWidth / naturalWidth);
-    } else if (clientHeight / clientWidth >= naturalHeight / naturalWidth) {
-        viewer.zoomTo(clientWidth / naturalWidth);
-    } else {
-        viewer.zoomTo(clientHeight / naturalHeight);
-    }
-    
-    if(clientHeight - viewer.imageData.height > 0) {
-        viewer.moveTo(viewer.imageData.x, (clientHeight - viewer.imageData.height) / 2);
-    } else {
-        viewer.moveTo(viewer.imageData.x, 0);
-    }
+    viewer.setMedia(imgEl, imgEl.naturalWidth, imgEl.naturalHeight);
+    viewer.fit(sizeWidth);
 }
 
 // 使用快取獲取當前頁面的圖像元素
@@ -125,17 +111,6 @@ async function image_view() {
     if (element) {
         element.onload = null;
     }
-    
-    if(viewer) {
-        try {
-            viewer.destroy();
-        } catch (error) {
-            console.error("銷毀舊 viewer 時出錯:", error);
-        }
-    }
-    
-    // 重置 viewer 和 element
-    viewer = null;
     element = null;
     
     // 捕獲當前的 img_id，避免在等待期間被改變
@@ -164,31 +139,17 @@ async function image_view() {
                 "display:none;position:fixed;top:0;left:0;padding:5px;margin:10px 10px 10px 10px;z-index:9999999999";
         }
 
-        // 創建新的 viewer
-        viewer = new Viewer(element, {
-            backdrop: false,
-            navbar: false,
-            title: false,
-            toolbar: false,
-            fullscreen: true,
-            transition: false,
-            button: false,
-            loading: false,
-            keyboard: false,
-            zoomOnWheel: false,
-            toggleOnDblclick: false,
-            viewed() {
-                window.removeEventListener("resize", viewer.onResize);
-                document.removeEventListener("pointermove", viewer.onPointerMove);
-            }
-        });
-
-        // 確保 viewer 已經正確創建後才調用 create_viewer
-        if (element.complete && viewer) {
-            create_viewer();
-        } else if (viewer) {
+        // 圖片就緒後直接掛入視口並貼合尺寸
+        if (element.complete) {
+            showMediaElement(element);
+        } else {
             console.log("element is not complete, waiting for load event");
-            element.onload = create_viewer;
+            const targetEl = element;
+            targetEl.onload = () => {
+                if (element === targetEl) {
+                    showMediaElement(targetEl);
+                }
+            };
         }
         
     } finally {
@@ -247,6 +208,7 @@ async function navigateBook(direction) {
 async function hotkeyHandle(event) {
     event.preventDefault();
     function move(x, y) {
+        if (!viewer || !viewer.hasMedia()) return;
         let clienWidth = document.documentElement.clientWidth;
         let clienHeight = document.documentElement.clientHeight;
         let width = viewer.imageData.width;
@@ -276,9 +238,10 @@ async function hotkeyHandle(event) {
         }
     }
 
-    const xMove = viewer.imageData.width / 10;
-    const yMove = viewer.imageData.height / 10;
-    const MF = viewer.imageData.width > document.documentElement.clientWidth;
+    const imageData = viewer ? viewer.imageData : { width: 0, height: 0 };
+    const xMove = imageData.width / 10;
+    const yMove = imageData.height / 10;
+    const MF = imageData.width > document.documentElement.clientWidth;
 
     function isSame(list) {
         const pressedKeys = new Set();
@@ -345,21 +308,20 @@ async function hotkeyHandle(event) {
         return;
     }
     if (isKey("zoom_in")) {
-        window.onresize = null;
+        if (!viewer || !viewer.hasMedia()) return;
         viewer.zoom(0.1, true);
         sizeWidth = viewer.imageData.width;
         return;
     }
     if (isKey("zoom_out")) {
-        window.onresize = null;
+        if (!viewer || !viewer.hasMedia()) return;
         viewer.zoom(-0.1, true);
         sizeWidth = viewer.imageData.width;
         return;
     }
     if (isKey("zoom")) {
-        window.onresize = image_view;
-        setTimeout(() => image_view(), 50);
         sizeWidth = 0;
+        if (viewer) viewer.fit(0);
         return;
     }
     if (isKey("next_book")) {
@@ -400,8 +362,6 @@ async function hotkeyHandle(event) {
     if (isKey("full_screen")) {
         //全螢幕
         console.log("full_screen");
-        window.onresize = image_view;
-        //setTimeout(() => image_view(), 50);
         sizeWidth = 0;
         ipcRenderer.send('toggle-fullscreen');
         return;
@@ -516,12 +476,18 @@ function load_viewer() {
     eventEnable();
     let body = document.getElementsByTagName("body");
     body[0].innerHTML =
-        `<div id="imup" style="overflow:hidden"></div><div id="im"><div id="div" style="position: relative;margin:0px auto"><img id="pic"></div></div>` +
+        `<div id="viewer-viewport"><div id="viewer-stage"></div></div>` +
+        `<div id="zoom-tooltip"></div>` +
         `<div style="position:fixed;top:0;left:0;padding:5px;margin:10px 10px 10px 10px;z-index:9999999999">
         <input  type="button" id="ttt" style="display:none" value=${getTranslation("First Page")} ></div>` +
         `<button id="prev-book-btn" class="nav-btn">◀</button>` +
         `<button id="next-book-btn" class="nav-btn">▶</button>`;
-    html = document.getElementById("im");
+
+    viewer = new MediaViewport(
+        document.getElementById("viewer-viewport"),
+        document.getElementById("viewer-stage"),
+        document.getElementById("zoom-tooltip")
+    );
 
     bindBookNavigationButtons();
 
@@ -575,8 +541,10 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
         navigateBook(1);
     } else if (command === 'fullScreen') {
         // 與全螢幕快捷鍵相同：切換後圖片重新貼齊視窗
-        window.onresize = image_view;
         sizeWidth = 0;
+        if (viewer && viewer.hasMedia()) {
+            viewer.fit(0);
+        }
     } else if (command === 'previousPage') {
         if (typeof book_id !== "number") {
             if (viewer) {

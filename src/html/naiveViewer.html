@@ -144,6 +144,56 @@
             right: 12px;
         }
 
+        html, body {
+            overflow: hidden;
+            margin: 0;
+            padding: 0;
+        }
+
+        #viewer-viewport {
+            position: fixed;
+            inset: 0;
+            overflow: hidden;
+            user-select: none;
+        }
+
+        #viewer-stage {
+            position: absolute;
+            top: 0;
+            left: 0;
+            will-change: transform;
+        }
+
+        #viewer-stage > img,
+        #viewer-stage > canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border: 0;
+            -webkit-user-drag: none;
+        }
+
+        #zoom-tooltip {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            padding: 4px 10px;
+            border-radius: 10px;
+            background: rgba(0, 0, 0, 0.72);
+            color: #fff;
+            font-size: 13px;
+            line-height: 1.4;
+            pointer-events: none;
+            z-index: 10000;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+        }
+
+        #zoom-tooltip.show {
+            opacity: 1;
+        }
+
         .dialog-widget.background {
             position: fixed;
             left: 0;
@@ -247,9 +297,6 @@
             margin-left: 5px;
         }
     </style>
-    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/viewerjs/1.9.0/viewer.css"
-        integrity="sha512-HHYZlJVYgHVdz/pMWo63/ya7zc22sdXeqtNzv4Oz76V3gh7R+xPqbjNUp/NRmf0R85J++Yg6R0Kkmz+TGYHz8g=="
-        crossorigin="anonymous">
     <style type="text/css">
         @supports (display: grid) {
             .gld {
@@ -339,7 +386,7 @@
     </style>
 </head>
 
-<body id="body" style="padding-right: 2px;" class="viewer-open">
+<body id="body">
 </body>
 
 </html>
