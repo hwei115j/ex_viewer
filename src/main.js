@@ -1017,7 +1017,8 @@ ipcMain.on('put-match', async (event, arg) => {
     let debug = [];
     let debug1 = [];
 
-    function create_book_list(path, layers) {
+    // 掃描改用非同步的 isBookAsync：只讀壓縮檔目錄，且每次檢查都會讓出執行緒，避免視窗凍結
+    async function create_book_list(path, layers) {
         function max_string(str) {
             str = str.replace(/\.(zip|cbz|rar|cbr|7z|tar|gz|bz2)$/i, "");
             let r = str; //保留原始檔名以供除錯使用
@@ -1054,11 +1055,11 @@ ipcMain.on('put-match', async (event, arg) => {
             let title = files[i];
             let bookPath = join(path, title);
 
-            if (imageManagerInstance.isBook(bookPath)) {
+            if (await imageManagerInstance.isBookAsync(bookPath)) {
                 list.push([title, max_string(files[i]), path]);
             }
             if (layers != 1) {
-                list = list.concat(create_book_list(bookPath, layers - 1));
+                list = list.concat(await create_book_list(bookPath, layers - 1));
             }
         }
 
@@ -1114,11 +1115,11 @@ ipcMain.on('put-match', async (event, arg) => {
         }
         if (book_list.length == 0) {
             console.log("sql_where: book_list is empty");
-            event.reply("put-match-reply", { totalBooks: 0, currentBooks: 0 });
+            event.reply("put-match-reply", { totalBooks: 0, currentBooks: 0, matchedBooks: 0 });
             return;
         }
         let meta_db = new DatabaseSync(ex_db_path, { readOnly: true, enableDoubleQuotedStringLiterals: true });
-        meta_db.exec("PRAGMA cache_size = 0;");
+        meta_db.exec("PRAGMA cache_size = -65536;"); // 64MB 快取（負數單位為 KB），避免每次查詢都重讀 FTS 索引
         meta_db.exec("PRAGMA mmap_size = 0;");
 
         db.exec(
@@ -1147,12 +1148,19 @@ ipcMain.on('put-match', async (event, arg) => {
         );
         db.exec("BEGIN TRANSACTION;");
 
+        // SQL 第一次用到時才編譯，之後重複使用；編譯放在每本的 try 內，ex.db 異常時只會記為未匹配
+        // 全形轉換後書名沒變時，後兩個 MATCH 和前兩個相同，改用只查兩個的版本
+        let stmt2, stmt4;
+
         let i = 0;
+        let matched = 0; // 有對應到 ex.db 資料的本數
         for (let book of book_list) {
-            if(++i % 10 === 0) {
+            // 最後一次回報（N / N）留到全部完成後才送，畫面才不會提前顯示結果
+            if (++i % 10 === 0 && i < book_list.length) {
                 event.reply("put-match-reply", { totalBooks: book_list.length, currentBooks: i });
-                await new Promise(resolve => setTimeout(resolve, 0));
             }
+            // 每本都讓出執行緒；setImmediate 沒有 setTimeout 的最低延遲，不會拖慢匹配
+            await new Promise(resolve => setImmediate(resolve));
             //console.log(book[1]);
             //console.log(fullwidth(book[1]));
             /*
@@ -1163,11 +1171,13 @@ ipcMain.on('put-match', async (event, arg) => {
                 `OR title_jpn LIKE "%${fullwidth(book[1])}"`+
                 `OR title LIKE "%${fullwidth(book[1])}%"`;
             */
-            let sql = "SELECT * FROM data WHERE title_jpn MATCH ? OR title MATCH ? OR title_jpn MATCH ? OR title MATCH ?";
-            let params = [book[1], book[1], fullwidth(book[1]), fullwidth(book[1])];
+            let fw = fullwidth(book[1]);
+            let params = fw === book[1] ? [book[1], book[1]] : [book[1], book[1], fw, fw];
             let rows;
             try {
-                rows = meta_db.prepare(sql).all(...params);
+                rows = fw === book[1]
+                    ? (stmt2 ??= meta_db.prepare("SELECT * FROM data WHERE title_jpn MATCH ? OR title MATCH ?")).all(...params)
+                    : (stmt4 ??= meta_db.prepare("SELECT * FROM data WHERE title_jpn MATCH ? OR title MATCH ? OR title_jpn MATCH ? OR title MATCH ?")).all(...params);
             } catch (err) {
                 console.log(params);
                 push_local_db(null, book[0], book[2]);
@@ -1178,6 +1188,8 @@ ipcMain.on('put-match', async (event, arg) => {
             if (r === null) {
                 debug.push(params);
                 debug1.push(book[2]);
+            } else {
+                matched++;
             }
             push_local_db(r, book[0], book[2]);
         }
@@ -1187,7 +1199,7 @@ ipcMain.on('put-match', async (event, arg) => {
 
         let end = new Date().getTime();
         console.log((end - t_start) / 1000 + "sec");
-        event.reply("put-match-reply", { totalBooks: book_list.length, currentBooks: book_list.length });
+        event.reply("put-match-reply", { totalBooks: book_list.length, currentBooks: book_list.length, matchedBooks: matched });
     }
 
     imageManagerInstance.clearCache();
@@ -1201,7 +1213,7 @@ ipcMain.on('put-match', async (event, arg) => {
             await new Promise(resolve => setTimeout(resolve, 0));
         }
         book_list = book_list.concat(
-            create_book_list(path_list[i], layers_list[i])
+            await create_book_list(path_list[i], layers_list[i])
         );
     }
     book_list = [...new Set(book_list.map(JSON.stringify))].map(JSON.parse);

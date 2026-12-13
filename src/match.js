@@ -1,161 +1,138 @@
-﻿/*jshint esversion: 6 */
-const { ipcRenderer } = require("electron");
-let uiLanguage;
-let path_list = [];
-let dir;
+﻿const { ipcRenderer, webUtils } = require("electron");
+const fs = require("fs");
 
-function getTranslation(name) {
-    return uiLanguage[name] ? uiLanguage[name] : name;
+let uiLanguage = {};
+let folders = [];   // 已選的資料夾 { path, depth }
+
+const list = document.getElementById("list");
+const startBtn = document.getElementById("start");
+
+function getTranslation(name, vars = {}) {
+    let text = uiLanguage[name] ? uiLanguage[name] : name;
+    for (const [k, v] of Object.entries(vars)) text = text.split(`{${k}}`).join(v);
+    return text;
 }
 
-function renderDirectoryList() {
-    let pathContainer = document.getElementById("path");
-    pathContainer.innerHTML = "";
-    for (let i in path_list) {
-        pathContainer.innerHTML += `
-            <div class="layers">
-            <h1>${path_list[i]}</h1>
-            <select>
-            <option value="1">${getTranslation("Select search depth. Default is 1.")}</option>
-            <option value="2">2</option>
-            <option value="3">3</option>
-            </select>
-            <button class="delete-dir-btn" data-index="${i}">✕</button>
-            </div>`;
-    }
-    // 恢復之前的 layers 選擇值
-    let layers = document.getElementsByClassName("layers");
-    for (let i = 0; i < layers.length; i++) {
-        if (dir.layers && dir.layers[i] !== undefined) {
-            layers[i].getElementsByTagName("select")[0].value = dir.layers[i];
-        }
-    }
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function render() {
+    const empty = folders.length === 0;
+    list.innerHTML = empty
+        ? `<button class="drop" id="dropZone"><b>${esc(getTranslation("Drag folders here"))}</b>${esc(getTranslation("or click to choose a folder"))}</button>`
+        : `<div class="card">${folders.map((f, i) => `
+            <div class="row">
+                <div class="path" title="${esc(f.path)}">${esc(f.path)}</div>
+                <label class="depth">${esc(getTranslation("Search depth"))}
+                    <select data-i="${i}">${[1, 2, 3].map(d => `<option value="${d}"${d === f.depth ? " selected" : ""}>${d}</option>`).join("")}</select>
+                </label>
+                <button class="remove" data-i="${i}" title="${esc(getTranslation("Remove"))}">✕</button>
+            </div>`).join("")}</div>`;
+    // 空的時候放置區本身就能選資料夾，按鈕列與說明一起隱藏
+    document.getElementById("actions").hidden = empty;
+    document.getElementById("hint").hidden = empty;
 }
 
-function create_init_html() {
-    function create_book_list(path, layers) {
-        let files;
-        let list = [];
+function addFolder(path) {
+    if (!path || folders.some(f => f.path === path)) return;
+    folders.push({ path, depth: 1 });
+    render();
+}
 
+list.addEventListener("change", e => {
+    folders[Number(e.target.dataset.i)].depth = Number(e.target.value);
+});
+
+list.addEventListener("click", e => {
+    if (e.target.closest("#dropZone")) return ipcRenderer.send("open-file-dialog");
+    const btn = e.target.closest(".remove");
+    if (!btn) return;
+    folders.splice(Number(btn.dataset.i), 1);
+    render();
+});
+
+document.getElementById("selectDir").addEventListener("click", () => {
+    ipcRenderer.send("open-file-dialog");
+});
+
+// 取消對話框時會收到 undefined
+ipcRenderer.on("selected-directory", (event, paths) => {
+    if (paths && paths.length) addFolder(paths[0]);
+});
+
+// 拖曳資料夾到頁面任何位置即可加入；只接受資料夾
+const setup = document.getElementById("setup");
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => {
+    e.preventDefault(); // 避免 Electron 直接開啟拖進來的檔案
+    if (setup.hidden) return;
+    for (const file of e.dataTransfer.files) {
+        const path = webUtils.getPathForFile(file);
         try {
-            files = fs.readdirSync(path);
-        } catch (e) {
-            return list;
+            if (fs.statSync(path).isDirectory()) addFolder(path);
+        } catch (err) {
+            // 路徑無法讀取就略過
         }
-        for (let i in files) {
-            let title = files[i];
-            let p = join(path, title);
-            if (image.isbook(p)) {
-                list.push([title, max_string(files[i]), path]);
-            }
-            if (layers != 1) {
-                list = list.concat(create_book_list(p, layers - 1));
-            }
+    }
+});
+
+startBtn.addEventListener("click", () => {
+    if (!folders.length) return;
+    document.getElementById("setup").hidden = true;
+    document.getElementById("progress").hidden = false;
+    document.getElementById("count").textContent = getTranslation("Scanning folders...");
+    const startTime = Date.now();
+
+    ipcRenderer.on("put-match-reply", (event, ret) => {
+        const percent = ret.totalBooks ? ret.currentBooks / ret.totalBooks * 100 : 100;
+        document.getElementById("bar").style.width = percent + "%";
+        document.getElementById("count").textContent =
+            getTranslation("Processing {current} / {total}", { current: ret.currentBooks, total: ret.totalBooks });
+        if (ret.currentBooks == ret.totalBooks) {
+            // 處理完成後先顯示結果，按「進入書庫」才回首頁
+            document.getElementById("progress").hidden = true;
+            document.getElementById("result").hidden = false;
+            const total = ret.totalBooks;
+            const matched = ret.matchedBooks || 0;
+            const percent = n => (n / total * 100).toFixed(1);
+            document.getElementById("resultText").textContent = total
+                ? getTranslation("{total} books: {matched} matched ({matchedPercent}%), {unmatched} unmatched ({unmatchedPercent}%)", {
+                    total, matched, matchedPercent: percent(matched),
+                    unmatched: total - matched, unmatchedPercent: percent(total - matched)
+                })
+                : getTranslation("{total} books", { total });
+            document.getElementById("resultTime").textContent =
+                getTranslation("Time taken: {seconds} s", { seconds: ((Date.now() - startTime) / 1000).toFixed(1) });
+            document.getElementById("enter").focus();
         }
+    });
+    ipcRenderer.send("put-match", {
+        path_list: folders.map(f => f.path),
+        layers_list: folders.map(f => f.depth)
+    });
+});
 
-        return list;
-    }
+document.getElementById("enter").addEventListener("click", () => {
+    window.location.href = "home.html";
+});
 
-    function template() {
-        document.getElementById("body").innerHTML = `
-        <h1>${getTranslation("Please click 'Select Directory' to select the folder containing your books. The selected folders will be listed below.")}</h1>
-        <h1>${getTranslation("When the selection is complete, click 'Start' to begin archiving.")}</h1>
-        <button id="select-directory" style="display:none">
-        ${getTranslation("Select Directory")}</button>
-        <div id='count'></div>
-        <p></p>
-        <button id="start" style="display:none">${getTranslation("Start")}</button>
-        <p></p>
-        <div id='path'></div>
-        <p></p>
-        <p></p>`;
-    }
+ipcRenderer.send("get-pageStatus");
+ipcRenderer.once("get-pageStatus-reply", (event, data) => {
+    uiLanguage = data.uiLanguage || {};
+    document.title = `ex_viewer v${data.appVersion}`;
+    document.getElementById("title").textContent = getTranslation("Choose your book folders");
+    document.getElementById("lead").textContent =
+        getTranslation("Add the folders that contain your books, then click 'Start' to match them against ex.db and build your library.");
+    document.getElementById("selectDir").textContent = "+ " + getTranslation("Select Directory");
+    startBtn.textContent = getTranslation("Start");
+    document.getElementById("resultTitle").textContent = getTranslation("Processing complete");
+    document.getElementById("enter").textContent = getTranslation("Enter library");
+    document.getElementById("hint").textContent =
+        getTranslation("Search depth: how many levels of subfolders to search. The default 1 only looks inside the folder itself.");
 
-    function insert() {
-        let start = document.getElementById("start");
-        let selectDirBtn = document.getElementById("select-directory");
-        let path = document.getElementById("path");
-
-        start.style = selectDirBtn.style = "";
-        renderDirectoryList();
-
-        // 事件委派處理刪除按鈕點擊
-        path.addEventListener("click", event => {
-            if (event.target.classList.contains("delete-dir-btn")) {
-                let index = parseInt(event.target.getAttribute("data-index"));
-                path_list.splice(index, 1);
-                // 同步更新 dir.layers
-                if (dir.layers) {
-                    dir.layers.splice(index, 1);
-                }
-                renderDirectoryList();
-            }
-        });
-
-        start.addEventListener("click", event => {
-            let layers = document.getElementsByClassName("layers");
-            layers_list = [];
-
-            if(layers.length == 0) {
-                return;
-            }
-            
-            start.style = selectDirBtn.style = "display:none";
-            for (let i = 0; i < layers.length; i++) {
-                layers_list.push(
-                    parseInt(layers[i].getElementsByTagName("select")[0].value)
-                );
-            }
-
-            console.log(path_list);
-            console.log(layers_list);
-            ipcRenderer.send('put-match', { path_list: path_list, layers_list: layers_list });
-            ipcRenderer.on('put-match-reply', (event, ret) => {
-                document.getElementById(
-                    "count"
-                ).innerHTML = `<h1>${ret.currentBooks}/${ret.totalBooks}</h1>`;
-                if(ret.currentBooks == ret.totalBooks) {
-                    window.location.href = "home.html";
-                }
-            });
-        });
-
-        selectDirBtn.addEventListener("click", event => {
-            ipcRenderer.send("open-file-dialog");
-        });
-
-        ipcRenderer.on("selected-directory", (event, selectedDir) => {
-            console.log(selectedDir);
-            path_list.push(selectedDir[0]);
-            path_list = [...new Set(path_list)]; //消除重複
-            renderDirectoryList();
-        });
-    }
-
-    template();
-
-    path_list = [...new Set(dir.dir)];
-    insert();
-}
-
-
-
-ipcRenderer.send('get-pageStatus');
-ipcRenderer.on('get-pageStatus-reply', (event, data) => {
-    console.log("match.js");
-    page_max = data.home_max;
-    book_id = data.book_id;
-    group = data.group;
-    uiLanguage = data.uiLanguage;
-    search_str = data.search_str;
-    keyboardEventHome = data.keyboardEventHome;
-    groupLength = group.length;
-    globalHotkeys = data.globalHotkeys;
-    homeHotkeys = data.homeHotkeys;
-    historyList = data.historyList;
-    dir = data.dir;
-    appVersion = data.appVersion;
-
-    document.title = `ex_viewer v${appVersion}`;
-    create_init_html();
+    // 還原上次選過的資料夾與搜尋深度
+    const dir = data.dir || {};
+    [...new Set(dir.dir || [])].forEach((path, i) => {
+        folders.push({ path, depth: (dir.layers && dir.layers[i]) || 1 });
+    });
+    render();
 });

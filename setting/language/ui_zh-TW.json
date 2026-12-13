@@ -1,7 +1,4 @@
 {
-	"Please click 'Select Directory' to select the folder containing your books. The selected folders will be listed below.": "請按「選擇目錄」選擇存放本子的資料夾，選擇的資料夾會在下方列出",
-	"When the selection is complete, click 'Start' to begin archiving.": "當選擇完成後按「開始處理」便會開始將本子歸檔",
-	"Select search depth. Default is 1.": "選擇要深入的層數，預設是1",
 	"Please wait. The waiting time depends on the size of the folders to be searched.": "請稍待，等待時間取決於需要搜尋的資料夾大小",
 	"Select Directory": "選擇目錄",
 	"Start": "開始處理",
@@ -141,5 +138,18 @@
 	"No settings match \"{q}\".": "找不到符合「{q}」的設定。",
 	"Match local folders against the works in ex.db again. This may take a few minutes if you have many folders.": "把本機資料夾重新對應到 ex.db 的作品資料。資料夾很多時可能需要數分鐘。",
 	"This deletes the local match results, closes all tabs and clears the cache, then opens the match page.": "這會刪除本機比對結果、關閉所有分頁並清除快取，接著進入匹配頁重新比對。",
-	"Delete and rematch": "刪除並重新匹配"
+	"Delete and rematch": "刪除並重新匹配",
+	"Choose your book folders": "選擇本子資料夾",
+	"Add the folders that contain your books, then click 'Start' to match them against ex.db and build your library.": "加入存放本子的資料夾，按「開始處理」後會比對 ex.db 並建立書庫。",
+	"Search depth": "搜尋深度",
+	"Search depth: how many levels of subfolders to search. The default 1 only looks inside the folder itself.": "搜尋深度：要往子資料夾找幾層，預設是 1（只看這個資料夾本身）。",
+	"Processing {current} / {total}": "正在處理 {current} / {total}",
+	"Drag folders here": "把資料夾拖到這裡",
+	"or click to choose a folder": "或點一下選擇資料夾",
+	"Processing complete": "處理完成",
+	"Enter library": "進入書庫",
+	"Scanning folders...": "正在掃描資料夾…",
+	"{total} books: {matched} matched ({matchedPercent}%), {unmatched} unmatched ({unmatchedPercent}%)": "共 {total} 本：已匹配 {matched} 本（{matchedPercent}%），未匹配 {unmatched} 本（{unmatchedPercent}%）",
+	"{total} books": "共 {total} 本",
+	"Time taken: {seconds} s": "耗時 {seconds} 秒"
 }
