@@ -65,7 +65,7 @@ function isAnimatedPng(bytes) {
                 ) >>> 0;
                 return numFrames > 1;
             }
-            return true;
+            return false;
         }
         // 遇到 "IDAT" 或 "IEND" 代表沒有 acTL，即靜態 PNG
         if (
@@ -116,6 +116,10 @@ class ImageCache {
 
         // 快取存儲
         this.cache = new Map();
+        // 進行中的載入請求（同 key 合併去重）
+        this.inFlight = new Map();
+        // 快取版本號（clearCache 時遞增，用來丟棄過期中的非同步請求）
+        this.generation = 0;
         
         // 當前狀態
         this.currentbookId = null;
@@ -158,18 +162,37 @@ class ImageCache {
         return null;
     }
 
-    // 獲取並快取單張圖片
-    async fetchAndCacheImage(bookId, imageId, retryCount = 0) {
+    // 獲取並快取單張圖片（合併同 key 併發請求）
+    fetchAndCacheImage(bookId, imageId) {
         const key = this.getCacheKey(bookId, imageId);
+        if (this.inFlight.has(key)) {
+            return this.inFlight.get(key);
+        }
+
+        const gen = this.generation;
+        const promise = this._fetchWithRetry(bookId, imageId, key, gen, 0).finally(() => {
+            if (this.inFlight.get(key) === promise) {
+                this.inFlight.delete(key);
+            }
+        });
+        this.inFlight.set(key, promise);
+        return promise;
+    }
+
+    async _fetchWithRetry(bookId, imageId, key, gen, retryCount = 0) {
         console.log(`Fetching image: ${key}`);
-        
+
         try {
             // 通過 IPC 從主進程獲取圖片路徑
-            const response = await ipcRenderer.invoke('image:getImagePath', { 
-                index: bookId, 
-                page: imageId 
+            const response = await ipcRenderer.invoke('image:getImagePath', {
+                index: bookId,
+                page: imageId
             });
-            
+
+            if (gen !== this.generation) {
+                return null;
+            }
+
             if (!response || !response.path) {
                 throw new Error(`無法獲取圖片路徑: ${key}`);
             }
@@ -182,6 +205,10 @@ class ImageCache {
                     throw new Error(`圖片載入失敗 (${res.status}): ${key}`);
                 }
                 const data = new Uint8Array(await res.arrayBuffer());
+                if (gen !== this.generation) {
+                    return null;
+                }
+
                 if (isAnimatedBytes(data, candidateMime)) {
                     const entry = { type: "animated", mimeType: candidateMime, data, url: response.path };
                     this._setCacheEntry(key, entry);
@@ -192,6 +219,10 @@ class ImageCache {
                 const blobUrl = URL.createObjectURL(new Blob([data], { type: candidateMime }));
                 try {
                     const loadedImg = await loadImageElement(blobUrl, key);
+                    if (gen !== this.generation) {
+                        URL.revokeObjectURL(blobUrl);
+                        return null;
+                    }
                     const entry = { type: "image", element: loadedImg, url: response.path, blobUrl };
                     this._setCacheEntry(key, entry);
                     return entry;
@@ -202,22 +233,31 @@ class ImageCache {
             }
 
             const loadedImg = await loadImageElement(response.path, key);
+            if (gen !== this.generation) {
+                return null;
+            }
             const entry = { type: "image", element: loadedImg, url: response.path };
             this._setCacheEntry(key, entry);
             return entry;
-            
+
         } catch (error) {
+            if (gen !== this.generation) {
+                return null;
+            }
             console.error(`圖片載入錯誤 (${key}):`, error);
-            
+
             // 實現重試邏輯
             if (retryCount < this.config.maxRetries) {
                 console.log(`重試 (${retryCount + 1}/${this.config.maxRetries}): ${key}`);
-                
+
                 // 等待重試間隔
                 await new Promise(resolve => setTimeout(resolve, this.config.retryDelay));
-                
+                if (gen !== this.generation) {
+                    return null;
+                }
+
                 // 遞迴調用自身進行重試
-                return this.fetchAndCacheImage(bookId, imageId, retryCount + 1);
+                return this._fetchWithRetry(bookId, imageId, key, gen, retryCount + 1);
             } else {
                 console.error(`已達到最大重試次數，無法載入圖片: ${key}`);
                 throw error; // 重試失敗後拋出錯誤
@@ -375,6 +415,10 @@ class ImageCache {
             // 若不在快取中，則載入並快取
             media = await this.fetchAndCacheImage(bookId, imageId);
         }
+
+        if (!media) {
+            return null;
+        }
         
         // 更新快取窗口（非同步，不阻塞返回）
         this.updateCacheWindow(bookId, imageId).catch(err => {
@@ -384,13 +428,21 @@ class ImageCache {
         return media;
     }
     
-    // 清空所有快取
-    clearCache() {
+    // 清空所有快取（若傳入 excludeElement，保留其 blobUrl 交由呼叫端於換頁時釋放）
+    clearCache(excludeElement = null) {
+        this.generation++;
+        this.inFlight.clear();
+        let preservedBlobUrl = null;
         for (const entry of this.cache.values()) {
-            this._releaseEntry(entry);
+            if (excludeElement && entry.element === excludeElement && entry.blobUrl) {
+                preservedBlobUrl = entry.blobUrl;
+            } else {
+                this._releaseEntry(entry);
+            }
         }
         this.cache.clear();
         console.log("已清空圖片快取");
+        return preservedBlobUrl;
     }
     
     // 更新配置

@@ -10,6 +10,7 @@ const GIF_ICON_PIN = '<path d="M9.828.722a.5.5 0 0 1 .354.146l4.95 4.95a.5.5 0 0
 
 let viewer = null;
 let element = null;
+let detachedBlobUrl = null;
 let gifPlayer = null;
 let gifHudPinned = true;
 let pausedByVisibility = false;
@@ -34,13 +35,24 @@ let imageCache = new ImageCache({
     retryDelay: 1000            // 重試間隔
 });
 
+function revokeDetachedBlobUrl() {
+    if (detachedBlobUrl) {
+        URL.revokeObjectURL(detachedBlobUrl);
+        detachedBlobUrl = null;
+    }
+}
+
 function updateSortedGroup(sortedGroup) {
     const currentId = group[book_id].local_id;
 
     group = sortedGroup;
     book_id = group.findIndex(book => book.local_id === currentId);
 
-    imageCache.clearCache();
+    const preserved = imageCache.clearCache(element);
+    if (preserved) {
+        revokeDetachedBlobUrl();
+        detachedBlobUrl = preserved;
+    }
     imageCache = new ImageCache(imageCache.config);
     imageCache.initialize(group.length);
     imageCache.setCurrentBookInfo(bookInfo, book_id);
@@ -77,7 +89,10 @@ function eventEnable() {
         });
     })
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('beforeunload', destroyGifPlayer);
+    window.addEventListener('beforeunload', () => {
+        destroyGifPlayer();
+        revokeDetachedBlobUrl();
+    });
 }
 
 function eventDisable() {
@@ -161,34 +176,14 @@ function bindGifHud() {
     });
 
     function bindStepButton(btn, delta) {
-        let holdTimer = null;
-        let repeatInterval = null;
-
-        const stop = () => {
-            clearTimeout(holdTimer);
-            clearInterval(repeatInterval);
-            holdTimer = null;
-            repeatInterval = null;
-        };
-
-        btn.addEventListener("pointerdown", (e) => {
-            if (e.button !== 0 || !gifPlayer) return;
-            e.preventDefault();
-            pausedByVisibility = false;
-            gifPlayer.step(delta);
-            holdTimer = setTimeout(() => {
-                repeatInterval = setInterval(() => {
-                    if (gifPlayer) gifPlayer.step(delta);
-                }, 70);
-            }, 320);
-        });
-
-        btn.addEventListener("pointerup", () => {
-            stop();
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            if (gifPlayer) {
+                pausedByVisibility = false;
+                gifPlayer.step(delta);
+            }
             btn.blur();
         });
-        btn.addEventListener("pointerleave", stop);
-        btn.addEventListener("pointercancel", stop);
     }
 
     bindStepButton(prevBtn, -1);
@@ -203,13 +198,11 @@ function bindGifHud() {
     });
 
     hud.addEventListener("wheel", (e) => {
-        if (!gifPlayer) return;
+        if (!gifPlayer || e.deltaY === 0) return;
         e.preventDefault();
         e.stopPropagation();
         pausedByVisibility = false;
-        const stepSize = e.shiftKey ? 5 : 1;
-        const delta = e.deltaY > 0 ? stepSize : -stepSize;
-        gifPlayer.step(delta);
+        gifPlayer.step(e.deltaY > 0 ? 1 : -1);
     }, { passive: false });
 }
 
@@ -221,46 +214,55 @@ function showMediaElement(imgEl) {
     viewer.fit(sizeWidth);
 }
 
-// 使用快取獲取當前頁面的媒體資料（靜態圖或 GIF 原始資料）
-async function getMedia(pageId) {
+// 使用快取獲取指定書頁的媒體資料（靜態圖或動圖原始資料）
+async function getMedia(targetBookId, pageId) {
     try {
-        return await imageCache.getMedia(book_id, pageId);
+        const media = await imageCache.getMedia(targetBookId, pageId);
+        if (media) return media;
     } catch (error) {
         console.error("透過快取獲取圖片時出錯", error);
-        const img = new Image();
-        img.id = "pic";
-        img.src = "?";
-        return { type: "image", element: img, url: "?" };
     }
+    const img = new Image();
+    img.id = "pic";
+    img.src = "?";
+    return { type: "image", element: img, url: "?" };
 }
 
 let viewerUpdateInProgress = false;
-let pendingImgId = null;
+let pendingRequest = null;
 let bookNavigationInProgress = false;
 
+function hasPendingMismatch(currentBookId, currentImgId) {
+    return pendingRequest !== null &&
+        (pendingRequest.bookId !== currentBookId || pendingRequest.imgId !== currentImgId);
+}
+
 async function image_view() {
-    // 如果有更新正在進行中，記錄最新的請求並退出
+    // 如果有更新正在進行中，記錄最新的書本與頁碼請求並退出
     if (viewerUpdateInProgress) {
-        pendingImgId = img_id;
+        pendingRequest = { bookId: book_id, imgId: img_id };
         return;
     }
-    
+
     viewerUpdateInProgress = true;
-    
+
     // 現有的清理及初始化程式碼
     if (element) {
         element.onload = null;
+        element.onerror = null;
     }
     element = null;
+    revokeDetachedBlobUrl();
     destroyGifPlayer();
 
-    // 捕獲當前的 img_id 與載入序號，避免在等待期間被改變
+    // 捕獲當前的 book_id、img_id 與載入序號，避免在等待期間被改變
+    const currentBookId = book_id;
     const currentImgId = img_id;
     const session = ++viewSessionId;
 
     try {
         const fileName = bookInfo && bookInfo.names ? bookInfo.names[currentImgId] : `${currentImgId + 1}`;
-        document.title = "ex_viewer - " + group[book_id].local_name + "【" + fileName + "】";
+        document.title = "ex_viewer - " + group[currentBookId].local_name + "【" + fileName + "】";
 
         if (currentImgId == 0) {
             let ttt = document.getElementById("ttt");
@@ -277,9 +279,9 @@ async function image_view() {
                 "display:none;position:fixed;top:0;left:0;padding:5px;margin:10px 10px 10px 10px;z-index:9999999999";
         }
 
-        // 統一從快取取得媒體項目（靜態圖或預載好的 GIF 原始資料）
-        const media = await getMedia(currentImgId);
-        if (session !== viewSessionId || (pendingImgId !== null && pendingImgId !== currentImgId)) {
+        // 統一從快取取得媒體項目（靜態圖或預載好的動圖原始資料）
+        const media = await getMedia(currentBookId, currentImgId);
+        if (session !== viewSessionId || hasPendingMismatch(currentBookId, currentImgId)) {
             return;
         }
 
@@ -301,7 +303,7 @@ async function image_view() {
 
             try {
                 const info = await player.load({ data: media.data, mimeType: media.mimeType });
-                if (session !== viewSessionId || (pendingImgId !== null && pendingImgId !== currentImgId)) {
+                if (session !== viewSessionId || hasPendingMismatch(currentBookId, currentImgId)) {
                     player.destroy();
                     if (gifPlayer === player) gifPlayer = null;
                     return;
@@ -322,8 +324,9 @@ async function image_view() {
                 console.warn("[GifPlayer] 載入失敗，退回原生 <img>:", gifErr);
             }
 
-            if (session !== viewSessionId) {
+            if (session !== viewSessionId || hasPendingMismatch(currentBookId, currentImgId)) {
                 player.destroy();
+                if (gifPlayer === player) gifPlayer = null;
                 return;
             }
             destroyGifPlayer();
@@ -335,9 +338,13 @@ async function image_view() {
             element = media.element;
         }
 
-        // 圖片就緒後直接掛入視口並貼合尺寸
+        // 圖片就緒後直接掛入視口並貼合尺寸；載入失敗則清空視口避免殘留上一頁
         if (element.complete) {
-            showMediaElement(element);
+            if (element.naturalWidth > 0) {
+                showMediaElement(element);
+            } else if (viewer) {
+                viewer.clear();
+            }
         } else {
             console.log("element is not complete, waiting for load event");
             const targetEl = element;
@@ -346,16 +353,22 @@ async function image_view() {
                     showMediaElement(targetEl);
                 }
             };
+            targetEl.onerror = () => {
+                if (element === targetEl && session === viewSessionId && viewer) {
+                    viewer.clear();
+                }
+            };
         }
-        
+
     } finally {
-        // 完成後檢查是否有待處理的請求
+        // 完成後無條件取出並清空待處理請求，避免舊值殘留
         viewerUpdateInProgress = false;
-        if (pendingImgId !== null && pendingImgId !== currentImgId) {
-            console.log("有待處理的請求，將 img_id 更新為:", pendingImgId);
-            const nextImgId = pendingImgId;
-            pendingImgId = null;
-            img_id = nextImgId; // 更新全域 img_id
+        const nextReq = pendingRequest;
+        pendingRequest = null;
+        if (nextReq && (nextReq.bookId !== currentBookId || nextReq.imgId !== currentImgId)) {
+            console.log("有待處理的請求，切換至:", nextReq);
+            book_id = nextReq.bookId;
+            img_id = nextReq.imgId;
             setTimeout(() => image_view(), 0); // 使用 setTimeout 避免遞迴調用堆疊過深
         }
     }
@@ -487,11 +500,6 @@ async function hotkeyHandle(event) {
         return null;
     }
 
-    if (gifPlayer && event.keyCode === 32 && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
-        pausedByVisibility = false;
-        gifPlayer.togglePlay();
-        return;
-    }
     if (isKey("move_up")) {
         move(0, yMove);
         return;
@@ -573,6 +581,7 @@ async function hotkeyHandle(event) {
         ipcRenderer.once('put-bookStatus-reply', (e) => {
             console.log("back");
             destroyGifPlayer();
+            revokeDetachedBlobUrl();
             if (viewer) {
                 viewer.destroy();
             }
@@ -772,6 +781,7 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
     } else if (command === 'previousPage') {
         if (typeof book_id !== "number") {
             destroyGifPlayer();
+            revokeDetachedBlobUrl();
             if (viewer) {
                 viewer.destroy();
             }
@@ -783,6 +793,7 @@ ipcRenderer.on('context-menu-command', (e, command, text) => {
         ipcRenderer.once('put-bookStatus-reply', (e) => {
             console.log("back");
             destroyGifPlayer();
+            revokeDetachedBlobUrl();
             if (viewer) {
                 viewer.destroy();
             }

@@ -11,7 +11,6 @@ class GifPlayer {
         this.cacheBudgetBytes = options.cacheBudgetBytes || DEFAULT_CACHE_BUDGET_BYTES;
 
         this.decoder = null;
-        this.abortController = null;
         this.frameCount = 0;
         this.naturalWidth = 0;
         this.naturalHeight = 0;
@@ -34,77 +33,28 @@ class GifPlayer {
         this.pendingIndex = null;
     }
 
-    static getMimeType(src, fileName = "") {
-        let target = fileName || "";
-        if (!target && src) {
-            try {
-                const parsed = new URL(src);
-                target = parsed.protocol === "image:"
-                    ? (parsed.searchParams.get("file") || parsed.searchParams.get("path") || "")
-                    : parsed.pathname;
-            } catch (_) {
-                target = src;
-            }
-        }
-        const lower = target.toLowerCase();
-        if (lower.endsWith(".gif")) return "image/gif";
-        if (lower.endsWith(".webp")) return "image/webp";
-        if (lower.endsWith(".png")) return "image/png";
-        return null;
-    }
-
     static normalizeDelay(durationUs) {
         // 比照 Chromium 對 GIF / WebP / APNG 的慣例：<= 10ms 視為 100ms (10 FPS)，避免影響 60 FPS 動圖
         if (!durationUs || durationUs <= 10000) return 100;
         return durationUs / 1000;
     }
 
-    static async readSourceBytes(src, signal) {
-        const response = await fetch(src, { signal });
-        if (!response.ok) {
-            throw new Error(`讀取圖片失敗 (${response.status}): ${src}`);
-        }
-        return new Uint8Array(await response.arrayBuffer());
-    }
-
     /**
      * 載入並初始化動圖解碼器
-     * @param {{ url?: string, data?: Uint8Array | ArrayBuffer, mimeType?: string }} source
+     * @param {{ data: Uint8Array | ArrayBuffer, mimeType: string }} source
      * @returns {Promise<{ isAnimated: boolean, width?: number, height?: number, frameCount?: number }>}
      */
-    async load({ url, data, mimeType } = {}) {
-        if (this.destroyed) {
-            return { isAnimated: false };
-        }
-        if (typeof ImageDecoder === "undefined") {
+    async load({ data, mimeType } = {}) {
+        if (this.destroyed || typeof ImageDecoder === "undefined" || !data || !mimeType) {
             return { isAnimated: false };
         }
 
-        const resolvedMime = mimeType || GifPlayer.getMimeType(url);
-        if (!resolvedMime) {
-            return { isAnimated: false };
-        }
-
-        const supported = await ImageDecoder.isTypeSupported(resolvedMime);
+        const supported = await ImageDecoder.isTypeSupported(mimeType);
         if (!supported || this.destroyed) {
             return { isAnimated: false };
         }
 
-        let bytes = data;
-        if (!bytes) {
-            if (!url) return { isAnimated: false };
-            this.abortController = new AbortController();
-            try {
-                bytes = await GifPlayer.readSourceBytes(url, this.abortController.signal);
-            } finally {
-                this.abortController = null;
-            }
-        }
-        if (this.destroyed) {
-            return { isAnimated: false };
-        }
-
-        const decoder = new ImageDecoder({ data: bytes, type: resolvedMime });
+        const decoder = new ImageDecoder({ data, type: mimeType });
         this.decoder = decoder;
 
         await decoder.tracks.ready;
@@ -318,13 +268,6 @@ class GifPlayer {
         if (this.destroyed) return;
         this.destroyed = true;
         this.pause();
-
-        if (this.abortController) {
-            try {
-                this.abortController.abort();
-            } catch (_) {}
-            this.abortController = null;
-        }
 
         this._closeDecoder();
 
