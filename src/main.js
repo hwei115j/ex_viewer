@@ -692,7 +692,7 @@ function destroyAllTabs() {
     activeTabId = null;
 }
 
-imageManagerInstance.setHideSameStemImages(appState.setting.value.display.value.hide_same_stem_images.value);
+imageManagerInstance.setGroupByExtension(appState.setting.value.display.value.group_by_extension.value);
 
 function saveHistoryList() {
     // 同步寫入，避免連續搜尋時較舊的非同步寫入覆蓋新統計。
@@ -926,16 +926,16 @@ ipcMain.on('rematch', (event) => {
 });
 
 ipcMain.on('put-settingStatus', (event, arg) => {
-    const hideSameStemChanged =
-        appState.setting.value.display.value.hide_same_stem_images.value !== arg.setting.value.display.value.hide_same_stem_images.value;
+    const groupByExtensionChanged =
+        appState.setting.value.display.value.group_by_extension.value !== arg.setting.value.display.value.group_by_extension.value;
     appState.setting = arg.setting;
-    imageManagerInstance.setHideSameStemImages(appState.setting.value.display.value.hide_same_stem_images.value);
+    imageManagerInstance.setGroupByExtension(appState.setting.value.display.value.group_by_extension.value);
     //console.log(arg.setting);
     fs.writeFileSync(setting_path, JSON.stringify(appState.setting, null, 4));
     // 即時更新語言設定
     appState.uiLanguage = loadUiLanguage(appState.setting);
     appState.definition_db = loadDefinition(appState.setting);
-    if (hideSameStemChanged) {
+    if (groupByExtensionChanged) {
         // 切換後所有分頁從第一張開始，並重載停留在書本／閱讀頁的分頁以同步最新圖片清單。
         const reloadPages = new Set(["book.html", "naiveviewer.html", "scrollviewer.html"]);
         for (const tab of tabs) {
