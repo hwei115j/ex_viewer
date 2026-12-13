@@ -1,6 +1,4 @@
 /*jshint esversion: 8 */
-const fs = require("fs").promises;
-const { fileURLToPath } = require("url");
 
 const DEFAULT_CACHE_BUDGET_BYTES = 96 * 1024 * 1024; // 96 MB
 
@@ -42,7 +40,7 @@ class GifPlayer {
             try {
                 const parsed = new URL(src);
                 target = parsed.protocol === "image:"
-                    ? (parsed.searchParams.get("file") || "")
+                    ? (parsed.searchParams.get("file") || parsed.searchParams.get("path") || "")
                     : parsed.pathname;
             } catch (_) {
                 target = src;
@@ -61,14 +59,6 @@ class GifPlayer {
     }
 
     static async readSourceBytes(src, signal) {
-        if (src.startsWith("file:")) {
-            const filePath = fileURLToPath(src);
-            const buffer = await fs.readFile(filePath);
-            if (signal && signal.aborted) {
-                throw new DOMException("Aborted", "AbortError");
-            }
-            return buffer;
-        }
         const response = await fetch(src, { signal });
         if (!response.ok) {
             throw new Error(`讀取圖片失敗 (${response.status}): ${src}`);
