@@ -49,6 +49,7 @@ class GifPlayer {
         const lower = target.toLowerCase();
         if (lower.endsWith(".gif")) return "image/gif";
         if (lower.endsWith(".webp")) return "image/webp";
+        if (lower.endsWith(".png")) return "image/png";
         return null;
     }
 
