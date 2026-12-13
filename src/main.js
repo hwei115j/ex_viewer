@@ -345,6 +345,7 @@ function createTabState(id) {
         currentSort: appState.setting.value.general.value.default_sort.value,  // 追蹤當前排序模式: "name", "random", "chronology"
         category: [...defineCategory],
         group: [],
+        gifHudPinned: true,
     };
 }
 
@@ -894,6 +895,7 @@ ipcMain.on('get-pageStatus', (event, arg) => {
         defaultSetting: defaultSetting,
         category: tab.category,
         appVersion: appVersion,
+        gifHudPinned: tab.gifHudPinned,
     });
 });
 
@@ -969,6 +971,12 @@ ipcMain.on('put-bookStatus', (event, arg) => {
         tab.book_id = arg.book_id;
     }
     event.reply('put-bookStatus-reply');
+});
+
+ipcMain.on('put-gifHudPinned', (event, pinned) => {
+    const tab = getTabBySender(event.sender);
+    if (!tab) return;
+    tab.gifHudPinned = Boolean(pinned);
 });
 
 ipcMain.on('put-img_id', (event, arg) => {
@@ -1247,10 +1255,16 @@ ipcMain.on('show-context-menu', (event, arg) => {
         }
     };
 
-    if (arg.imagePos) {
+    if (arg.imagePos || arg.copyCanvasImage) {
         template.push({
             label: getTranslation('Copy Image'),
-            click: () => { event.sender.copyImageAt(arg.imagePos.x, arg.imagePos.y); }
+            click: () => {
+                if (arg.copyCanvasImage) {
+                    event.sender.send('context-menu-command', 'copyCanvasImage');
+                } else {
+                    event.sender.copyImageAt(arg.imagePos.x, arg.imagePos.y);
+                }
+            }
         });
     }
 
