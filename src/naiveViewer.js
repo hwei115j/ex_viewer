@@ -56,6 +56,17 @@ function updateSortedGroup(sortedGroup) {
     imageCache = new ImageCache(imageCache.config);
     imageCache.initialize(group.length);
     imageCache.setCurrentBookInfo(bookInfo, book_id);
+
+    if (pendingRequest) {
+        pendingRequest.bookId = book_id;
+    }
+    if (viewerUpdateInProgress) {
+        pendingRequest = {
+            bookId: book_id,
+            imgId: pendingRequest ? pendingRequest.imgId : img_id,
+            force: true,
+        };
+    }
 }
 
 function handleResize() {
@@ -233,14 +244,21 @@ let pendingRequest = null;
 let bookNavigationInProgress = false;
 
 function hasPendingMismatch(currentBookId, currentImgId) {
-    return pendingRequest !== null &&
-        (pendingRequest.bookId !== currentBookId || pendingRequest.imgId !== currentImgId);
+    return pendingRequest !== null && (
+        pendingRequest.force ||
+        pendingRequest.bookId !== currentBookId ||
+        pendingRequest.imgId !== currentImgId
+    );
 }
 
 async function image_view() {
     // 如果有更新正在進行中，記錄最新的書本與頁碼請求並退出
     if (viewerUpdateInProgress) {
-        pendingRequest = { bookId: book_id, imgId: img_id };
+        pendingRequest = {
+            bookId: book_id,
+            imgId: img_id,
+            force: Boolean(pendingRequest && pendingRequest.force),
+        };
         return;
     }
 
@@ -361,13 +379,16 @@ async function image_view() {
         }
 
     } finally {
-        // 完成後無條件取出並清空待處理請求，避免舊值殘留
+        // 完成後無條件取出並清空待處理請求，避免舊值殘留，且不覆寫全域 book_id
         viewerUpdateInProgress = false;
         const nextReq = pendingRequest;
         pendingRequest = null;
-        if (nextReq && (nextReq.bookId !== currentBookId || nextReq.imgId !== currentImgId)) {
+        if (
+            nextReq &&
+            nextReq.bookId === book_id &&
+            (nextReq.force || nextReq.bookId !== currentBookId || nextReq.imgId !== currentImgId)
+        ) {
             console.log("有待處理的請求，切換至:", nextReq);
-            book_id = nextReq.bookId;
             img_id = nextReq.imgId;
             setTimeout(() => image_view(), 0); // 使用 setTimeout 避免遞迴調用堆疊過深
         }
@@ -404,6 +425,8 @@ async function navigateBook(direction) {
 
         img_id = 0;
         book_scrollTop = 0;
+        pendingRequest = null;
+        viewSessionId++;
 
         const nextBookInfo = await loadBookInfo();
         if (nextBookInfo) {
