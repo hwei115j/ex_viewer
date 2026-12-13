@@ -1,4 +1,5 @@
-﻿const { ipcRenderer } = require("electron");
+﻿const { ipcRenderer, webUtils } = require("electron");
+const fs = require("fs");
 
 let uiLanguage = {};
 let folders = [];   // 已選的資料夾 { path, depth }
@@ -15,17 +16,20 @@ function getTranslation(name, vars = {}) {
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 function render() {
-    list.innerHTML = folders.length
-        ? folders.map((f, i) => `
+    const empty = folders.length === 0;
+    list.innerHTML = empty
+        ? `<button class="drop" id="dropZone"><b>${esc(getTranslation("Drag folders here"))}</b>${esc(getTranslation("or click to choose a folder"))}</button>`
+        : `<div class="card">${folders.map((f, i) => `
             <div class="row">
                 <div class="path" title="${esc(f.path)}">${esc(f.path)}</div>
                 <label class="depth">${esc(getTranslation("Search depth"))}
                     <select data-i="${i}">${[1, 2, 3].map(d => `<option value="${d}"${d === f.depth ? " selected" : ""}>${d}</option>`).join("")}</select>
                 </label>
                 <button class="remove" data-i="${i}" title="${esc(getTranslation("Remove"))}">✕</button>
-            </div>`).join("")
-        : `<div class="empty">${esc(getTranslation("No folders selected"))}</div>`;
-    startBtn.disabled = folders.length === 0;
+            </div>`).join("")}</div>`;
+    // 空的時候放置區本身就能選資料夾，按鈕列與說明一起隱藏
+    document.getElementById("actions").hidden = empty;
+    document.getElementById("hint").hidden = empty;
 }
 
 function addFolder(path) {
@@ -39,6 +43,7 @@ list.addEventListener("change", e => {
 });
 
 list.addEventListener("click", e => {
+    if (e.target.closest("#dropZone")) return ipcRenderer.send("open-file-dialog");
     const btn = e.target.closest(".remove");
     if (!btn) return;
     folders.splice(Number(btn.dataset.i), 1);
@@ -52,6 +57,22 @@ document.getElementById("selectDir").addEventListener("click", () => {
 // 取消對話框時會收到 undefined
 ipcRenderer.on("selected-directory", (event, paths) => {
     if (paths && paths.length) addFolder(paths[0]);
+});
+
+// 拖曳資料夾到頁面任何位置即可加入；只接受資料夾
+const setup = document.getElementById("setup");
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => {
+    e.preventDefault(); // 避免 Electron 直接開啟拖進來的檔案
+    if (setup.hidden) return;
+    for (const file of e.dataTransfer.files) {
+        const path = webUtils.getPathForFile(file);
+        try {
+            if (fs.statSync(path).isDirectory()) addFolder(path);
+        } catch (err) {
+            // 路徑無法讀取就略過
+        }
+    }
 });
 
 startBtn.addEventListener("click", () => {

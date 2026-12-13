@@ -42,14 +42,19 @@
         select { height: 32px; padding: 0 8px; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg); }
         .remove { width: 30px; height: 30px; border: 1px solid transparent; border-radius: 4px; background: none; color: var(--faint); }
         .remove:hover { border-color: var(--line-strong); background: var(--raised); color: var(--fg); }
-        .empty { padding: 28px; color: var(--faint); text-align: center; }
+        /* 沒有資料夾時，整個區塊就是放置區 */
+        .drop {
+            display: block; width: 100%; padding: 48px 24px; border: 2px dashed var(--line-strong); border-radius: 6px;
+            background: transparent; color: var(--muted); text-align: center;
+        }
+        .drop:hover { border-color: var(--accent); color: var(--fg); }
+        .drop b { display: block; margin-bottom: 4px; color: var(--fg); font-size: 16px; }
 
         .actions { display: flex; gap: 10px; margin-top: 16px; }
         .btn { height: 36px; padding: 0 18px; border: 1px solid var(--line-strong); border-radius: 4px; background: transparent; }
         .btn:hover { background: var(--raised); }
         .btn.primary { margin-left: auto; border-color: var(--btn-line); background: var(--btn); font-weight: bold; }
         .btn.primary:hover { background: var(--btn-hover); }
-        .btn:disabled { opacity: 0.4; cursor: default; }
         .hint { margin-top: 10px; color: var(--faint); font-size: 13px; }
 
         .progress { padding: 24px 18px; }
@@ -65,8 +70,8 @@
         <p class="lead" id="lead"></p>
 
         <div id="setup">
-            <div class="card" id="list"></div>
-            <div class="actions">
+            <div id="list"></div>
+            <div class="actions" id="actions">
                 <button class="btn" id="selectDir"></button>
                 <button class="btn primary" id="start"></button>
             </div>
