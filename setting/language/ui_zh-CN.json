@@ -150,5 +150,6 @@
 	"Enter library": "进入书库",
 	"Scanning folders...": "正在扫描文件夹…",
 	"{total} books: {matched} matched ({matchedPercent}%), {unmatched} unmatched ({unmatchedPercent}%)": "共 {total} 本：已匹配 {matched} 本（{matchedPercent}%），未匹配 {unmatched} 本（{unmatchedPercent}%）",
-	"{total} books": "共 {total} 本"
+	"{total} books": "共 {total} 本",
+	"Time taken: {seconds} s": "耗时 {seconds} 秒"
 }

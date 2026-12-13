@@ -80,6 +80,7 @@ startBtn.addEventListener("click", () => {
     document.getElementById("setup").hidden = true;
     document.getElementById("progress").hidden = false;
     document.getElementById("count").textContent = getTranslation("Scanning folders...");
+    const startTime = Date.now();
 
     ipcRenderer.on("put-match-reply", (event, ret) => {
         const percent = ret.totalBooks ? ret.currentBooks / ret.totalBooks * 100 : 100;
@@ -99,6 +100,8 @@ startBtn.addEventListener("click", () => {
                     unmatched: total - matched, unmatchedPercent: percent(total - matched)
                 })
                 : getTranslation("{total} books", { total });
+            document.getElementById("resultTime").textContent =
+                getTranslation("Time taken: {seconds} s", { seconds: ((Date.now() - startTime) / 1000).toFixed(1) });
             document.getElementById("enter").focus();
         }
     });
