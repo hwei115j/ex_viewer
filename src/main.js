@@ -1115,7 +1115,7 @@ ipcMain.on('put-match', async (event, arg) => {
         }
         if (book_list.length == 0) {
             console.log("sql_where: book_list is empty");
-            event.reply("put-match-reply", { totalBooks: 0, currentBooks: 0 });
+            event.reply("put-match-reply", { totalBooks: 0, currentBooks: 0, matchedBooks: 0 });
             return;
         }
         let meta_db = new DatabaseSync(ex_db_path, { readOnly: true, enableDoubleQuotedStringLiterals: true });
@@ -1149,8 +1149,10 @@ ipcMain.on('put-match', async (event, arg) => {
         db.exec("BEGIN TRANSACTION;");
 
         let i = 0;
+        let matched = 0; // 有對應到 ex.db 資料的本數
         for (let book of book_list) {
-            if (++i % 10 === 0) {
+            // 最後一次回報（N / N）留到全部完成後才送，畫面才不會提前顯示結果
+            if (++i % 10 === 0 && i < book_list.length) {
                 event.reply("put-match-reply", { totalBooks: book_list.length, currentBooks: i });
             }
             // 每本都讓出執行緒；setImmediate 沒有 setTimeout 的最低延遲，不會拖慢匹配
@@ -1180,6 +1182,8 @@ ipcMain.on('put-match', async (event, arg) => {
             if (r === null) {
                 debug.push(params);
                 debug1.push(book[2]);
+            } else {
+                matched++;
             }
             push_local_db(r, book[0], book[2]);
         }
@@ -1189,7 +1193,7 @@ ipcMain.on('put-match', async (event, arg) => {
 
         let end = new Date().getTime();
         console.log((end - t_start) / 1000 + "sec");
-        event.reply("put-match-reply", { totalBooks: book_list.length, currentBooks: book_list.length });
+        event.reply("put-match-reply", { totalBooks: book_list.length, currentBooks: book_list.length, matchedBooks: matched });
     }
 
     imageManagerInstance.clearCache();

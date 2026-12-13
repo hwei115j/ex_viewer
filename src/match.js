@@ -90,8 +90,15 @@ startBtn.addEventListener("click", () => {
             // 處理完成後先顯示結果，按「進入書庫」才回首頁
             document.getElementById("progress").hidden = true;
             document.getElementById("result").hidden = false;
-            document.getElementById("resultText").textContent =
-                getTranslation("{count} books processed", { count: ret.totalBooks });
+            const total = ret.totalBooks;
+            const matched = ret.matchedBooks || 0;
+            const percent = n => (n / total * 100).toFixed(1);
+            document.getElementById("resultText").textContent = total
+                ? getTranslation("{total} books: {matched} matched ({matchedPercent}%), {unmatched} unmatched ({unmatchedPercent}%)", {
+                    total, matched, matchedPercent: percent(matched),
+                    unmatched: total - matched, unmatchedPercent: percent(total - matched)
+                })
+                : getTranslation("{total} books", { total });
             document.getElementById("enter").focus();
         }
     });

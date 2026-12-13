@@ -147,7 +147,8 @@
 	"Drag folders here": "把文件夹拖到这里",
 	"or click to choose a folder": "或点击选择文件夹",
 	"Processing complete": "处理完成",
-	"{count} books processed": "共处理 {count} 本",
 	"Enter library": "进入书库",
-	"Scanning folders...": "正在扫描文件夹…"
+	"Scanning folders...": "正在扫描文件夹…",
+	"{total} books: {matched} matched ({matchedPercent}%), {unmatched} unmatched ({unmatchedPercent}%)": "共 {total} 本：已匹配 {matched} 本（{matchedPercent}%），未匹配 {unmatched} 本（{unmatchedPercent}%）",
+	"{total} books": "共 {total} 本"
 }

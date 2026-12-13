@@ -147,7 +147,8 @@
 	"Drag folders here": "把資料夾拖到這裡",
 	"or click to choose a folder": "或點一下選擇資料夾",
 	"Processing complete": "處理完成",
-	"{count} books processed": "共處理 {count} 本",
 	"Enter library": "進入書庫",
-	"Scanning folders...": "正在掃描資料夾…"
+	"Scanning folders...": "正在掃描資料夾…",
+	"{total} books: {matched} matched ({matchedPercent}%), {unmatched} unmatched ({unmatchedPercent}%)": "共 {total} 本：已匹配 {matched} 本（{matchedPercent}%），未匹配 {unmatched} 本（{unmatchedPercent}%）",
+	"{total} books": "共 {total} 本"
 }
