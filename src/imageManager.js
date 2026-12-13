@@ -2,7 +2,6 @@
 const fs = require("fs").promises; // 使用 Promise 版本的 fs
 const fsSync = require("fs"); // 同步版本的 fs
 const path = require("path"); // 直接使用 path 模組
-const url = require("url");
 const StreamZipAsync = require('node-stream-zip').async;
 
 // 用於匹配常見圖片格式的正規表達式
@@ -17,6 +16,15 @@ const archiveExtensionsRegex = /\.(zip|cbz)$/i;
  */
 function isArchive(filePath) {
     return archiveExtensionsRegex.test(filePath);
+}
+
+/**
+ * 為本機圖片產生自訂協議 URL
+ * @param {string} filePath 圖片檔案的絕對路徑
+ * @returns {string}
+ */
+function buildLocalImageUrl(filePath) {
+    return `image://host?path=${encodeURIComponent(filePath)}`;
 }
 
 /**
@@ -66,7 +74,7 @@ class ImageManager {
     group = [];
     // 快取書本資訊 (key: 書本路徑, value: { names: [], filePaths: [], length: 0 })
     bookInfoCache = new Map();
-    // 快取封面圖片路徑 (key: 書本路徑, value: 'file://...')
+    // 快取封面圖片路徑 (key: 書本路徑, value: 'image://...')
     firstImagePathCache = new Map();
     // 快取 'isBook' 的結果 (key: 路徑, value: boolean) - 可選優化
     isBookCache = new Map();
@@ -336,7 +344,7 @@ class ImageManager {
 
         const names = this._groupImagesByExtension(imageFiles);
         const filePaths = names.map(name =>
-            url.pathToFileURL(path.join(bookPath, name)).href
+            buildLocalImageUrl(path.join(bookPath, name))
         );
         const length = names.length;
 

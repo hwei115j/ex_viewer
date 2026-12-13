@@ -1,14 +1,13 @@
 {
 	"name": "ex_viewer",
-	"version": "1.10.0",
+	"version": "1.11.0",
 	"main": "src/main.js",
 	"dependencies": {
 		"dialogs": "^2.0.1",
 		"fast-levenshtein": "^2.0.6",
 		"jshint": "^0.5.9",
 		"jszip-sync": "^3.2.1-sync",
-		"node-stream-zip": "^1.15.0",
-		"viewerjs": "^1.10.3"
+		"node-stream-zip": "^1.15.0"
 	},
 	"devDependencies": {
 		"electron": "^38.4.0",

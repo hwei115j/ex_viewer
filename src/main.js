@@ -13,7 +13,8 @@ let mainWindow;
 /*jshint esversion: 8 */
 const { DatabaseSync } = require("node:sqlite");
 const fs = require("fs");
-const { app, BrowserWindow, WebContentsView, Menu, shell } = require('electron');
+const { pathToFileURL, fileURLToPath } = require("url");
+const { app, BrowserWindow, WebContentsView, Menu, shell, net } = require('electron');
 
 // 註冊自訂協議（必須在 app ready 之前）
 protocol.registerSchemesAsPrivileged([
@@ -78,7 +79,7 @@ function loadDefinition(settingObj) {
 function createWindow() {
 
     // 註冊 image 自訂協議處理器
-    registerZipImageProtocol();
+    registerImageProtocol();
 
     // 創建一個瀏覽器窗口對象，並指定窗口的大小
     mainWindow = new BrowserWindow({
@@ -345,6 +346,7 @@ function createTabState(id) {
         currentSort: appState.setting.value.general.value.default_sort.value,  // 追蹤當前排序模式: "name", "random", "chronology"
         category: [...defineCategory],
         group: [],
+        gifHudPinned: true,
     };
 }
 
@@ -787,17 +789,22 @@ function getTranslation(name) {
 
 
 /**
- * 註冊 image:// 自訂協議，用於從壓縮檔中讀取圖片並回傳給渲染進程
+ * 註冊 image:// 自訂協議，統一處理本機檔案與壓縮檔內的圖片請求
  */
-function registerZipImageProtocol() {
+function registerImageProtocol() {
     protocol.handle('image', async (request) => {
         try {
             const reqUrl = new URL(request.url);
-            const zipPath = decodeURIComponent(reqUrl.searchParams.get('zip'));
-            const fileName = decodeURIComponent(reqUrl.searchParams.get('file'));
+            const localPath = reqUrl.searchParams.get('path');
+            if (localPath) {
+                return await net.fetch(pathToFileURL(localPath).href);
+            }
+
+            const zipPath = reqUrl.searchParams.get('zip');
+            const fileName = reqUrl.searchParams.get('file');
 
             if (!zipPath || !fileName) {
-                return new Response('Missing zip or file parameter', { status: 400 });
+                return new Response('Missing path, or zip and file parameter', { status: 400 });
             }
 
             const { buffer, contentType } = await imageManagerInstance.getZipImageData(zipPath, fileName);
@@ -810,6 +817,21 @@ function registerZipImageProtocol() {
             return new Response('Internal error', { status: 500 });
         }
     });
+}
+
+function getLocalImagePathFromUrl(imageUrl) {
+    if (!imageUrl) return null;
+    if (imageUrl.startsWith('file:')) {
+        return fileURLToPath(imageUrl);
+    }
+    if (imageUrl.startsWith('image:')) {
+        try {
+            return new URL(imageUrl).searchParams.get('path');
+        } catch (_) {
+            return null;
+        }
+    }
+    return null;
 }
 
 ipcMain.on("open-file-dialog", event => {
@@ -894,6 +916,7 @@ ipcMain.on('get-pageStatus', (event, arg) => {
         defaultSetting: defaultSetting,
         category: tab.category,
         appVersion: appVersion,
+        gifHudPinned: tab.gifHudPinned,
     });
 });
 
@@ -969,6 +992,12 @@ ipcMain.on('put-bookStatus', (event, arg) => {
         tab.book_id = arg.book_id;
     }
     event.reply('put-bookStatus-reply');
+});
+
+ipcMain.on('put-gifHudPinned', (event, pinned) => {
+    const tab = getTabBySender(event.sender);
+    if (!tab) return;
+    tab.gifHudPinned = Boolean(pinned);
 });
 
 ipcMain.on('put-img_id', (event, arg) => {
@@ -1247,10 +1276,16 @@ ipcMain.on('show-context-menu', (event, arg) => {
         }
     };
 
-    if (arg.imagePos) {
+    if (arg.imagePos || arg.copyCanvasImage) {
         template.push({
             label: getTranslation('Copy Image'),
-            click: () => { event.sender.copyImageAt(arg.imagePos.x, arg.imagePos.y); }
+            click: () => {
+                if (arg.copyCanvasImage) {
+                    event.sender.send('context-menu-command', 'copyCanvasImage');
+                } else {
+                    event.sender.copyImageAt(arg.imagePos.x, arg.imagePos.y);
+                }
+            }
         });
     }
 
@@ -1323,8 +1358,9 @@ ipcMain.on('show-context-menu', (event, arg) => {
             click: () => {
                 try {
                     // 資料夾裡的圖片：進到書的資料夾並選取該圖
-                    if (arg.imageUrl && arg.imageUrl.startsWith('file:')) {
-                        shell.showItemInFolder(require('url').fileURLToPath(arg.imageUrl));
+                    const localImagePath = getLocalImagePathFromUrl(arg.imageUrl);
+                    if (localImagePath) {
+                        shell.showItemInFolder(localImagePath);
                     } else if (fs.statSync(arg.filePath, { throwIfNoEntry: false })?.isDirectory()) {
                         shell.openPath(arg.filePath); // 資料夾型的書：直接進到資料夾內
                     } else {
